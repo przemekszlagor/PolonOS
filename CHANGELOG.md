@@ -1,6 +1,46 @@
 # Dziennik zmian PolonOS (CHANGELOG)
 
-Wszystkie istotne zmiany wprowadzone w dystrybucji PolonOS.
+Wszystkie istotne zmiany wprowadzone w dystrybucji PolonOS — napisane prostym, zrozumiałym językiem.
+
+---
+
+## [Wersja v1.4] – Wydanie Stabilne (2026-12-06)
+
+### Nowe centrum oprogramowania i aplikacje PolonOS
+* **PolonOS Aplikacje (v1.4.2) zamiast KDE Discover**
+  - Całkowicie usunęliśmy wolny sklep KDE Discover i zastąpiliśmy go naszą polską aplikacją **PolonOS Aplikacje**.
+  - Aplikacja sama sprawdza swoje aktualizacje na GitHubie i pozwala jednym kliknięciem zaktualizować zarówno programy (APT, Flatpak), jak i cały system PolonOS.
+  - Podczas aktualizacji systemu program chroni sterowniki jądra i utrzymuje proste, czytelne menu startowe GRUB (maksymalnie 3 pozycje + automatyczne wykrywanie Windowsa).
+  - Katalog programów został wzbogacony o popularne menedżery plików (**Double Commander**, **Krusader**, **Midnight Commander**) oraz **Przerzutkę (Gear Lever)** do wygodnego uruchamiania aplikacji **AppImage**.
+* **PolonOS Opiekun w standardzie — 5× lżejsza kontrola rodzicielska**
+  - Program kontroli rodzicielskiej jest teraz zainstalowany od razu w systemie.
+  - Gruntownie odchudziliśmy jego działanie w tle: usunęliśmy ciężkie skanowanie pakietów sieciowych i ograniczyliśmy pracę wyłącznie do aktywnych kont dzieci — dzięki czemu nie spowalnia już internetu, filmów w YouTube ani konta rodzica.
+* **Odświeżone pozostałe aplikacje PolonOS**
+  - **PolonOS Welcome 1.4:** nowy baner przypominający o instalacji sterowników NVIDIA, szybki przycisk otwierający **PolonOS Aplikacje** oraz porządki w usługach na komputerach stacjonarnych.
+  - **PolonOS Kalendarz 1.4.0** oraz **PolonOS Net Monitor 1.4.0** spakowane jako gotowe paczki `.deb` do automatycznej aktualizacji.
+
+### Szybsze uruchamianie i wyższa wydajność
+* **Krótszy czas startu komputera (w testach nawet o 42% szybciej do ekranu logowania)**
+  - Wprowadziliśmy szybką kompresję pliku rozruchowego (`zstd`), usunęliśmy zbędne składniki trybu Live po instalacji (obraz `initrd` zmniejszył się z ok. 194 MB do ok. 70 MB) i zoptymalizowaliśmy tło menu startowego GRUB z 4,5 MB do 444 KB.
+  - Wyłączyliśmy zbędne czekanie na internet przed logowaniem (`NetworkManager-wait-online`), stare moduły portów LPT oraz nieużywane usługi dysków XFS. Czas oczekiwania w menu GRUB skrócono z 5 do 3 sekund.
+* **Pełna moc procesora, płynna grafika i pamięć zRAM**
+  - Domyślny profil zasilania ustawiono na **Zrównoważony** (rozwiązuje problem zbyt mocnego oszczędzania energii, które powodowało przycinanie kursora i wolne ładowanie stron).
+  - Na komputerach bez karty NVIDIA system automatycznie włącza sprzętowe przyspieszanie grafiki i wideo (Intel / AMD — OpenGL, VA-API, Vulkan), zachowując bezpieczny tryb startowy dla kart NVIDIA.
+  - Włączono inteligentną pamięć **zRAM**, poprawiającą płynność pracy komputerów z 4–8 GB RAM.
+
+### Codzienna wygoda i poprawki pulpitu KDE
+* **Własne motywy i ikony w KDE zostają już na stałe**
+  - Usunęliśmy stary skrypt startowy, który po ponownym zalogowaniu przywracał domyślny motyw Plasma i ikony.
+* **Narzędzia gotowe od pierwszego włączenia**
+  - W standardzie dostępne są: zrzuty ekranu (**Spectacle**), pełna obsługa archiwów (**ZIP, RAR, 7z**), wsparcie dla **AppImage** (`libfuse2t64`) i **Flatpak / Flathub**, dodatkowe komponenty dla widżetów KDE Plasma 6 oraz gwiazdki (`*`) przy wpisywaniu hasła w terminalu (`sudo`).
+* **Poprawki dla laptopów, logowania i kopii zapasowych**
+  - Poprawiono usypianie laptopów po zamknięciu pokrywy, usunięto wielosekundowe opóźnienie sterowania jasnością (PowerDevil / `/dev/i2c`) oraz wyłączono konfliktujący w tle `gnome-keyring-daemon` (zostaje natywny KWallet).
+  - Ustawiono bezpieczniejsze domyślne wykluczenia kopii zapasowych **Timeshift** (bez niepotrzebnego kopiowania pamięci podręcznej przeglądarki z `/home`) oraz limit rozmiaru dzienników systemowych (`200 MB` / 2 tygodnie).
+
+### Instalacja i stabilność
+* **Bezproblemowa instalacja na różnych komputerach**
+  - Pełne wsparcie dla uruchamiania z pendrive’a **Ventoy**, komputerów ze starszym **BIOS (Legacy)**, nowoczesnym **UEFI / Secure Boot**, maszyn wirtualnych **VirtualBox** oraz partycji **ext4**, **Btrfs** i **XFS**.
+  - Dodano automatyczną kontrolę spójności pakietów KDE Plasma przed budowaniem obrazu ISO.
 
 ---
 

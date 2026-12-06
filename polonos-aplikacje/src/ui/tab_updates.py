@@ -175,19 +175,53 @@ class TabUpdates(QWidget):
         self.progress_bar.setVisible(True)
         self.console.setVisible(True)
         self.console.appendPlainText(
-            "\n[PolonOS] Uruchamianie pełnej aktualizacji pakietów systemowych (APT) oraz aplikacji (Flatpak)..."
+            "\n[PolonOS] Uruchamianie pełnej aktualizacji pakietów systemowych (APT), aplikacji (Flatpak) oraz komponentów PolonOS..."
         )
+
+        self._had_self_update = False
+        self_update_url = ""
+        if self.update_data and isinstance(self.update_data.get("packages"), list):
+            for pkg in self.update_data["packages"]:
+                if pkg.get("self_update_url"):
+                    self_update_url = pkg["self_update_url"]
+                    self._had_self_update = True
+                    break
 
         self.process = QProcess(self)
         self.process.readyReadStandardOutput.connect(self.on_stdout)
         self.process.readyReadStandardError.connect(self.on_stderr)
         self.process.finished.connect(self.on_update_finished)
 
+        self_update_step = ""
+        if self_update_url:
+            self_update_step = (
+                "echo '[PolonOS] Pobieranie nowej wersji PolonOS Aplikacje z repozytorium GitHub...'; "
+                f"if (wget -q -O /tmp/polonos-aplikacje-selfupdate.deb '{self_update_url}' 2>/dev/null || curl -fsSL -o /tmp/polonos-aplikacje-selfupdate.deb '{self_update_url}' 2>/dev/null) "
+                "&& [ -s /tmp/polonos-aplikacje-selfupdate.deb ]; then "
+                "  dpkg -i --force-overwrite /tmp/polonos-aplikacje-selfupdate.deb || apt-get install -f -y; "
+                "  rm -f /tmp/polonos-aplikacje-selfupdate.deb; "
+                "fi; "
+            )
+
         update_script = (
             "export DEBIAN_FRONTEND=noninteractive; "
+            + self_update_step +
+            "if [ -f /etc/kernel/postinst.d/dkms ]; then "
+            "  printf '#!/bin/sh\\ninst_kern=$1\\nif [ -x /usr/lib/dkms/dkms_autoinstaller ]; then\\n  /usr/lib/dkms/dkms_autoinstaller start \"$inst_kern\" || echo \"[PolonOS] Ostrzeżenie: Kompilacja modułu DKMS dla jądra $inst_kern nie powiodła się. Kontynuowanie generowania initramfs...\"\\nfi\\nexit 0\\n' > /etc/kernel/postinst.d/dkms; "
+            "  chmod 755 /etc/kernel/postinst.d/dkms; "
+            "fi; "
             "echo '[PolonOS] 1/2: Aktualizacja pakietów systemowych APT...'; "
-            "apt-get update && apt-get dist-upgrade -y "
-            "-o Dpkg::Options::='--force-confdef' -o Dpkg::Options::='--force-confold'; "
+            "apt-get update && (apt-get dist-upgrade -y "
+            "-o Dpkg::Options::='--force-confdef' -o Dpkg::Options::='--force-confold' || dpkg --configure -a); "
+            "for kpath in /boot/vmlinuz-*; do "
+            "  [ -e \"$kpath\" ] || continue; "
+            "  kver=\"${kpath#/boot/vmlinuz-}\"; "
+            "  if [ ! -f \"/boot/initrd.img-$kver\" ]; then "
+            "    echo \"[PolonOS] Dogenerowywanie brakującego obrazu initramfs dla jądra $kver...\"; "
+            "    update-initramfs -c -k \"$kver\" || update-initramfs -u -k \"$kver\" || true; "
+            "  fi; "
+            "done; "
+            "if command -v update-grub >/dev/null 2>&1; then update-grub 2>/dev/null || true; fi; "
             "if [ -x /usr/sbin/polonos-restore-branding ]; then /usr/sbin/polonos-restore-branding || true; fi; "
             "if command -v flatpak >/dev/null 2>&1; then "
             "  echo '[PolonOS] 2/2: Aktualizacja aplikacji i środowisk Flatpak...'; "
@@ -222,6 +256,8 @@ class TabUpdates(QWidget):
         self.btn_refresh.setEnabled(True)
         if exit_code == 0:
             self.console.appendPlainText("\n[PolonOS] ✓ Aktualizacja wszystkich pakietów i aplikacji zakończona pomyślnie!")
+            if getattr(self, "_had_self_update", False):
+                self.console.appendPlainText("[PolonOS] ℹ Program PolonOS Aplikacje został zaktualizowany do najnowszej wersji. Uruchom go ponownie, aby załadować nowe funkcje.")
             self.lbl_st_val.setText("System aktualny ✓")
             self.lbl_st_val.setStyleSheet("color: #34d399; font-size: 16px;")
         else:

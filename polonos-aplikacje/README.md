@@ -28,6 +28,8 @@ Program podzielony jest na 3 czytelne zakładki:
 
 ## Dodatkowe funkcje
 
+- **Samoczynna aktualizacja programu** — **PolonOS Aplikacje** sam sprawdza, czy ukazała się jego nowsza wersja na GitHubie, i pozwala zaktualizować się jednym kliknięciem.
+- **Ochrona sterowników i menu startowego** — podczas aktualizacji jądra systemu dba o poprawne sterowniki oraz utrzymuje proste, czytelne menu GRUB (maks. 3 pozycje + wykrywanie Windowsa).
 - **Instalator plików `.deb`** — po powiązaniu programu z plikami `.deb` (w oknie *Ustawienia*), dwukrotne kliknięcie dowolnego pobranego pliku `.deb` otwiera okno instalatora i instaluje program wraz z wymaganymi zależnościami.
 - **Ikona w zasobniku systemowym (obok zegara)** — program może uruchamiać się wraz ze startem systemu, sprawdzać w tle co 6 godzin dostępność aktualizacji i sygnalizować nowe aktualizacje czerwoną kropką z wykrzyknikiem.
 
@@ -36,7 +38,7 @@ Program podzielony jest na 3 czytelne zakładki:
 ## Jak zainstalować program?
 
 ### Sposób 1: Z gotowego pliku `.deb` (najprostszy)
-Pobierz plik `polonos-aplikacje.deb` (lub `polonos-aplikacje_1.4.1_amd64.deb`) i zainstaluj go poleceniem:
+Pobierz plik `polonos-aplikacje.deb` (lub `polonos-aplikacje_1.4.2_amd64.deb`) i zainstaluj go dwuklikiem lub poleceniem:
 ```bash
 sudo apt install ./polonos-aplikacje.deb
 ```
@@ -47,7 +49,7 @@ W katalogu projektu uruchom skrypt:
 chmod +x build_deb.sh
 ./build_deb.sh
 ```
-Skrypt utworzy gotowy plik `polonos-aplikacje_1.4.1_amd64.deb`.
+Skrypt utworzy gotowy plik `polonos-aplikacje_1.4.2_amd64.deb` oraz zaktualizuje `polonos-aplikacje.deb` i `version.json`.
 
 ---
 

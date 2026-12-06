@@ -7,7 +7,7 @@ Ten dokument opisuje wdrożony w **PolonOS Aplikacje** mechanizm aktualizacji ca
 ## 1. Jak działa ten mechanizm?
 
 1. **Plik manifestu (`polonos-release.json`)** w głównym katalogu repozytorium `PolonOS-Repo` (dostępny pod adresem `https://raw.githubusercontent.com/przemekszlagor/PolonOS/main/polonos-release.json`) przechowuje informację o aktualnie opublikowanej wersji systemu.
-   - Obecnie jest tam ustawiona wersja **`1.3`**, więc dopóki pracujesz nad wersją **1.4**, użytkownicy widzą komunikat: *„✓ Posiadasz najnowszą wersję PolonOS”*.
+   - Obecnie opublikowana jest wersja **`1.4`**, więc użytkownicy wersji **1.0 – 1.3** widzą przycisk aktualizacji do **PolonOS 1.4-KDE**, a użytkownicy **1.4** widzą komunikat: *„✓ Posiadasz najnowszą wersję PolonOS”*.
 2. **Aplikacja PolonOS Aplikacje** (moduł `src/backend/dist_upgrader.py` oraz `src/ui/tab_upgrade.py`) jest już w 100% przygotowana:
    - Odczytuje wersję zainstalowanego systemu z `/etc/os-release` (`VERSION_ID`).
    - Porównuje ją z `latest_version` w pliku `polonos-release.json`.

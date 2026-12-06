@@ -112,10 +112,18 @@ class AppDetailDialog(QDialog):
 
     def install_app(self):
         pkg = self.app_data['package']
-        shell_cmd = (
-            "export DEBIAN_FRONTEND=noninteractive; "
-            f"apt-get install -y {pkg} || (apt-get update -q && apt-get install -y {pkg})"
-        )
+        if "." in pkg and pkg.count(".") >= 2:
+            shell_cmd = (
+                "export DEBIAN_FRONTEND=noninteractive; "
+                "if ! command -v flatpak >/dev/null 2>&1; then apt-get update -q && apt-get install -y flatpak; fi; "
+                "flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo; "
+                f"flatpak install -y --system --noninteractive flathub {pkg}"
+            )
+        else:
+            shell_cmd = (
+                "export DEBIAN_FRONTEND=noninteractive; "
+                f"apt-get install -y {pkg} || (apt-get update -q && apt-get install -y {pkg})"
+            )
         self.run_apt_cmd(["sh", "-c", shell_cmd], "Instalowanie")
 
     def uninstall_app(self):
@@ -258,12 +266,20 @@ class BatchOperationDialog(QDialog):
 
         cmd = "pkexec"
         if self.action == "install":
-            pkgs_str = " ".join(packages)
-            shell_cmd = (
-                "export DEBIAN_FRONTEND=noninteractive; "
-                f"apt-get install -y {pkgs_str} || (apt-get update -q && apt-get install -y {pkgs_str})"
-            )
-            args = ["sh", "-c", shell_cmd]
+            apt_pkgs = [p for p in packages if not ("." in p and p.count(".") >= 2)]
+            fp_pkgs = [p for p in packages if ("." in p and p.count(".") >= 2)]
+            subcmds = ["export DEBIAN_FRONTEND=noninteractive"]
+            if apt_pkgs:
+                pkgs_str = " ".join(apt_pkgs)
+                subcmds.append(f"(apt-get install -y {pkgs_str} || (apt-get update -q && apt-get install -y {pkgs_str}))")
+            if fp_pkgs:
+                fp_str = " ".join(fp_pkgs)
+                subcmds.append(
+                    "if ! command -v flatpak >/dev/null 2>&1; then apt-get update -q && apt-get install -y flatpak; fi && "
+                    "flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo && "
+                    f"flatpak install -y --system --noninteractive flathub {fp_str}"
+                )
+            args = ["sh", "-c", " && ".join(subcmds)]
         else:
             apt_pkgs = []
             fp_pkgs = []

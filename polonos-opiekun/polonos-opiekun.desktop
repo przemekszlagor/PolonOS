@@ -1,0 +1,14 @@
+[Desktop Entry]
+Name=PolonOS Opiekun
+Name[pl]=PolonOS Opiekun
+GenericName=Kontrola rodzicielska
+GenericName[pl]=Kontrola rodzicielska
+Comment=Zaawansowana kontrola rodzicielska, limity czasu i blokowanie aplikacji dla systemu PolonOS
+Comment[pl]=Zaawansowana kontrola rodzicielska, limity czasu i blokowanie aplikacji dla systemu PolonOS
+Exec=/usr/bin/polonos-opiekun
+Icon=polonos-opiekun
+Terminal=false
+Type=Application
+Categories=System;Settings;Security;Utility;
+Keywords=parental;control;opiekun;dziecko;limit;czas;blokada;polonos;
+StartupNotify=true

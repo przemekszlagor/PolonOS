@@ -40,6 +40,25 @@ class AptManager:
         packages.extend(fp_packages)
         total_bytes += fp_bytes
 
+        try:
+            from backend.dist_upgrader import DistUpgrader
+            self_info = DistUpgrader().check_self_update()
+            if self_info.get("update_available"):
+                already_listed = any(p.get("name", "").startswith("polonos-aplikacje") for p in packages)
+                if not already_listed:
+                    sz = self_info.get("size_bytes", 512000)
+                    total_bytes += sz
+                    packages.insert(0, {
+                        'name': "polonos-aplikacje (GitHub)",
+                        'current_ver': self_info.get("current_ver", "1.4.1"),
+                        'new_ver': self_info.get("new_ver", "1.4.2"),
+                        'size_bytes': sz,
+                        'size_formatted': self.format_size(sz),
+                        'self_update_url': self_info.get("deb_url", DistUpgrader.DEFAULT_SELF_DEB_URL)
+                    })
+        except Exception:
+            pass
+
         return {
             'count': len(packages),
             'total_size_bytes': total_bytes,
@@ -344,7 +363,10 @@ class AptManager:
             "discord": "com.discordapp.Discord",
             "steam": "com.valvesoftware.Steam",
             "bottles": "com.usebottles.bottles",
-            "code": "com.visualstudio.code"
+            "code": "com.visualstudio.code",
+            "doublecmd-qt": "org.doublecmd.DoubleCommander",
+            "krusader": "org.kde.krusader",
+            "it.mijorus.gearlever": "it.mijorus.gearlever"
         }
         mapped = flatpak_map.get(package_name)
         if mapped and mapped in flatpaks:
@@ -370,7 +392,8 @@ class AptManager:
             "chromium": ["chromium", "chromium-browser"],
             "fastfetch": ["fastfetch", "neofetch"],
             "minetest": ["minetest", "luanti"],
-            "transmission-qt": ["transmission-qt", "transmission-gtk", "transmission"]
+            "transmission-qt": ["transmission-qt", "transmission-gtk", "transmission"],
+            "doublecmd-qt": ["doublecmd-qt", "doublecmd-gtk", "doublecmd-common"]
         }
         return aliases_map.get(package_name, [package_name])
 
@@ -792,6 +815,46 @@ class AptManager:
                 "short_desc": "Klasyczny, zaawansowany menedżer pakietów APT.",
                 "description": "Szczegółowy menedżer pakietów Debian pozwalający na precyzyjną instalację bibliotek i programów.",
                 "license": "GPL-2.0+"
+            },
+            {
+                "id": "doublecmd",
+                "name": "Double Commander",
+                "package": "doublecmd-qt",
+                "category": "Narzędzia",
+                "icon": "doublecmd",
+                "short_desc": "Dwupanelowy menedżer plików w stylu Total Commandera (wersja Qt).",
+                "description": "Rozbudowany dwupanelowy menedżer plików inspirowany Total Commanderem, z zakładkami, porównywaniem plików, obsługą archiwów i wbudowanym edytorem tekstu.",
+                "license": "GPL-2.0+"
+            },
+            {
+                "id": "krusader",
+                "name": "Krusader",
+                "package": "krusader",
+                "category": "Narzędzia",
+                "icon": "krusader_user",
+                "short_desc": "Zaawansowany dwupanelowy menedżer plików dla środowiska KDE Plasma.",
+                "description": "Potężny dwupanelowy menedżer plików dla KDE obsługujący archiwa, zamontowane systemy plików, transfery FTP/SFTP i zaawansowane wyszukiwanie.",
+                "license": "GPL-2.0+"
+            },
+            {
+                "id": "mc",
+                "name": "Midnight Commander (mc)",
+                "package": "mc",
+                "category": "Narzędzia",
+                "icon": "MidnightCommander",
+                "short_desc": "Klasyczny dwupanelowy menedżer plików w terminalu.",
+                "description": "Szybki i niezawodny menedżer plików działający w trybie tekstowym z wbudowanym edytorem mcedit oraz obsługą SSH/FTP.",
+                "license": "GPL-3.0+"
+            },
+            {
+                "id": "gearlever",
+                "name": "Przerzutka (Gear Lever — Menedżer AppImage)",
+                "package": "it.mijorus.gearlever",
+                "category": "Narzędzia",
+                "icon": "application-x-executable",
+                "short_desc": "Wygodne zarządzanie i integracja programów w formacie AppImage z menu KDE.",
+                "description": "Program (Przerzutka / Gear Lever) pozwalający jednym kliknięciem integrować pobrane pliki .AppImage z menu startowym systemu, zarządzać nimi oraz je aktualizować.",
+                "license": "GPL-3.0"
             },
 
             {

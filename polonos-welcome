@@ -16,7 +16,7 @@ import shutil
 import socket
 import urllib.request
 from PyQt6 import QtCore, QtGui, QtWidgets
-from PyQt6.QtCore import Qt, QThread, pyqtSignal, QSize
+from PyQt6.QtCore import Qt, QThread, pyqtSignal, QSize, QTimer
 from PyQt6.QtGui import QIcon, QPixmap, QColor, QFont, QLinearGradient, QPainter, QBrush, QPen, QDesktopServices
 from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QFrame, QVBoxLayout, QHBoxLayout,
@@ -1230,7 +1230,7 @@ class MainWindow(QMainWindow):
         footer_layout.addStretch()
         
         # Add a small system version label in footer
-        lbl_version = QLabel("PolonOS 1.3-KDE")
+        lbl_version = QLabel("PolonOS 1.4-KDE")
         lbl_version.setStyleSheet("color: #7f8c8d; font-size: 11px;")
         footer_layout.addWidget(lbl_version)
         
@@ -1394,7 +1394,7 @@ class MainWindow(QMainWindow):
         grid.setColumnMinimumWidth(0, 80)
         
         specs = [
-            ("Dystrybucja:", "PolonOS 1.3-KDE"),
+            ("Dystrybucja:", "PolonOS 1.4-KDE"),
             ("Jądro Linux:", get_kernel()),
             ("Procesor:", get_cpu()),
             ("Pamięć RAM:", get_ram()),
@@ -1451,17 +1451,63 @@ class MainWindow(QMainWindow):
         info_links_layout.addWidget(self.card_net, 2)
         
         layout.addLayout(info_links_layout)
+
+        # Quick NVIDIA / Hardware Drivers Banner Card
+        card_gpu_hint = QFrame()
+        card_gpu_hint.setObjectName("card")
+        card_gpu_hint.setStyleSheet("QFrame#card { background-color: #1e1e1e; border: 1px solid #c22e45; border-radius: 10px; }")
+        gpu_hint_layout = QHBoxLayout(card_gpu_hint)
+        gpu_hint_layout.setContentsMargins(16, 12, 16, 12)
+        gpu_hint_layout.setSpacing(15)
+
+        gpu_text_box = QVBoxLayout()
+        gpu_text_box.setSpacing(3)
+        lbl_gpu_title = QLabel("Posiadasz kartę graficzną NVIDIA (np. GTX / RTX 30xx, 40xx, 50xx)?")
+        lbl_gpu_title.setStyleSheet("color: #ffffff; font-weight: bold; font-size: 13px;")
+        lbl_gpu_desc = QLabel(
+            "PolonOS uruchamia się domyślnie w bezpiecznym trybie zgodności graficznej (nouveau.modeset=0). "
+            "Aby włączyć pełną akcelerację sprzętową 3D, zainstaluj dedykowane sterowniki jednym kliknięciem."
+        )
+        lbl_gpu_desc.setWordWrap(True)
+        lbl_gpu_desc.setStyleSheet("color: #d4d4d8; font-size: 12px;")
+        gpu_text_box.addWidget(lbl_gpu_title)
+        gpu_text_box.addWidget(lbl_gpu_desc)
+        gpu_hint_layout.addLayout(gpu_text_box, 1)
+
+        btn_go_drivers = QPushButton("  Zainstaluj sterowniki NVIDIA")
+        btn_go_drivers.setObjectName("primary_button")
+        btn_go_drivers.setIcon(self.get_theme_icon(["preferences-system-drivers", "hwinfo"], QtWidgets.QStyle.StandardPixmap.SP_ComputerIcon))
+        btn_go_drivers.clicked.connect(self.open_drivers_and_scan)
+        gpu_hint_layout.addWidget(btn_go_drivers, alignment=Qt.AlignmentFlag.AlignVCenter)
+
+        layout.addWidget(card_gpu_hint)
         
-        # Button under the side-by-side sections
+        # Buttons row under the sections
+        bottom_btns_layout = QHBoxLayout()
+        bottom_btns_layout.setSpacing(12)
+
         btn_polonos_site = QPushButton("  Strona główna PolonOS")
         btn_polonos_site.setObjectName("primary_button")
         btn_polonos_site.setIcon(self.get_theme_icon(["applications-internet", "web-browser"], QtWidgets.QStyle.StandardPixmap.SP_MessageBoxQuestion))
         btn_polonos_site.clicked.connect(lambda: QDesktopServices.openUrl(QtCore.QUrl("https://polonos.org")))
-        
-        layout.addWidget(btn_polonos_site, alignment=Qt.AlignmentFlag.AlignLeft)
+        bottom_btns_layout.addWidget(btn_polonos_site)
+
+        btn_open_app_mgr = QPushButton("  Otwórz PolonOS Aplikacje (Aktualizacje i Programy)")
+        btn_open_app_mgr.setObjectName("secondary_button")
+        btn_open_app_mgr.setIcon(self.get_theme_icon(["system-software-install", "polonos-aplikacje"], QtWidgets.QStyle.StandardPixmap.SP_DriveHDIcon))
+        btn_open_app_mgr.clicked.connect(lambda: subprocess.Popen(["/usr/bin/polonos-aplikacje"]))
+        bottom_btns_layout.addWidget(btn_open_app_mgr)
+
+        bottom_btns_layout.addStretch()
+        layout.addLayout(bottom_btns_layout)
         layout.addStretch()
         
         self.pages_stack.addWidget(page)
+
+    def open_drivers_and_scan(self):
+        self.btn_drivers.setChecked(True)
+        self.pages_stack.setCurrentIndex(1)
+        QTimer.singleShot(150, self.start_hardware_check)
 
     def update_network_info(self):
         """Aktualizuje informacje o połączeniu sieciowym w widoku."""
@@ -1733,16 +1779,24 @@ fi
 
 if [ "$DKMS_OK" = true ]; then
     echo -e "${GREEN}[+] Moduł jądra NVIDIA dla jądra ${RUNNING_KERNEL} został pomyślnie zbudowany! Wdrażanie akceleracji 3D...${NC}"
-    echo "blacklist nouveau" > /etc/modprobe.d/nouveau-blacklist.conf
-    echo "options nouveau modeset=0" >> /etc/modprobe.d/nouveau-blacklist.conf
+    rm -f /etc/modprobe.d/nouveau-blacklist.conf
+    cat << EOF > /etc/modprobe.d/blacklist-nouveau.conf
+blacklist nouveau
+blacklist nova-core
+options nouveau modeset=0
+EOF
     echo "options nvidia-drm modeset=1" > /etc/modprobe.d/nvidia-drm.conf
     
     cat << EOF > /etc/modules-load.d/nvidia.conf
 nvidia
 nvidia-modeset
 nvidia-drm
-nvidia-uvm
 EOF
+
+    # Usługa nvidia-powerd służy wyłącznie do Dynamic Boost na laptopach; na komputerach stacjonarnych zgłasza błąd
+    if [ ! -d /sys/class/power_supply/BAT0 ] && [ ! -d /sys/class/power_supply/BAT1 ]; then
+        systemctl disable nvidia-powerd.service 2>/dev/null || true
+    fi
 
     rm -f /etc/X11/xorg.conf.d/20-modesetting.conf /etc/X11/xorg.conf.d/20-fbdev.conf /etc/X11/xorg.conf.d/20-nvidia.conf /etc/X11/xorg.conf.d/*fbdev*.conf
     if [ -f /etc/default/grub ]; then

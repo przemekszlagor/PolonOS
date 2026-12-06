@@ -1,9 +1,11 @@
 {
-    "latest_version": "1.3",
-    "release_name": "PolonOS 1.3-KDE",
-    "release_date": "2026-10-16",
+    "latest_version": "1.4",
+    "release_name": "PolonOS 1.4-KDE",
+    "release_date": "2026-12-06",
     "min_supported_version": "1.0",
-    "package_url": "https://github.com/przemekszlagor/PolonOS/releases/download/v1.3/polonos-upgrade-1.3.tar.gz",
-    "changelog_pl": "Aktualne stabilne wydanie dystrybucji PolonOS 1.3-KDE.",
+    "package_url": "https://github.com/przemekszlagor/PolonOS/releases/download/v1.4/polonos-upgrade-1.4.tar.gz",
+    "polonos_aplikacje_version": "1.4.2",
+    "polonos_aplikacje_url": "https://raw.githubusercontent.com/przemekszlagor/PolonOS/main/polonos-aplikacje/polonos-aplikacje.deb",
+    "changelog_pl": "PolonOS 1.4-KDE: szybszy start systemu (nawet o 42%), nowy sklep PolonOS Aplikacje 1.4.2 zamiast Discover, 5x lżejszy PolonOS Opiekun w standardzie, Spectacle (zrzuty ekranu), zRAM, pełna wydajność procesora i grafiki Intel/AMD, trwałe motywy KDE oraz poprawki laptopów i GRUB.",
     "warning_pl": "Przed rozpoczęciem aktualizacji zaleca się utworzenie migawki systemu w programie Timeshift."
 }

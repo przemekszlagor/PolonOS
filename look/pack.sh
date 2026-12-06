@@ -1,7 +1,7 @@
 #!/bin/bash
 # ==============================================================================
 # PolonOS KDE Plasma Theme Suite - Archive Builder
-# Author: Przemysław Szlagor <przemyslaw.szlagor@polonos.org>
+# Author: Przemysław Szlagor <kontakt@polonos.org>
 # License: GPLv3 / CC BY-SA 4.0
 # ==============================================================================
 

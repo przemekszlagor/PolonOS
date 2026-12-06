@@ -7,11 +7,12 @@ echo "=== Rozpoczynanie budowania pakietu .deb dla PolonOS Aplikacje ==="
 # 1. Definiowanie katalogów
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BUILD_DIR="$SCRIPT_DIR/build_deb_workspace"
-PKG_DIR="$BUILD_DIR/polonos-aplikacje_1.4.1_amd64"
+APP_VERSION="1.4.2"
+PKG_DIR="$BUILD_DIR/polonos-aplikacje_${APP_VERSION}_amd64"
 
 # Czyszczenie poprzednich buildów
 rm -rf "$BUILD_DIR"
-rm -f "$SCRIPT_DIR/polonos-aplikacje.deb" "$SCRIPT_DIR/polonos-aplikacje_1.0.0_amd64.deb" "$SCRIPT_DIR/polonos-aplikacje_1.4.0_amd64.deb" "$SCRIPT_DIR/polonos-aplikacje_1.4.1_amd64.deb"
+rm -f "$SCRIPT_DIR/polonos-aplikacje.deb" "$SCRIPT_DIR/polonos-aplikacje_"*_amd64.deb
 
 # 2. Tworzenie struktury katalogów
 mkdir -p "$PKG_DIR/DEBIAN"
@@ -83,6 +84,7 @@ X-KDE-autostart-after=panel
 X-KDE-StartupNotify=false
 Hidden=false
 EOF
+chmod 644 "$PKG_DIR/etc/xdg/autostart/polonos-aplikacje.desktop" "$PKG_DIR/usr/share/applications/polonos-aplikacje.desktop"
 
 # 6. Kopiowanie ikony aplikacji (branding PNG)
 echo "Kopiowanie ikony aplikacji..."
@@ -101,7 +103,7 @@ echo "Tworzenie pliku kontrolnego DEBIAN/control..."
 INSTALLED_SIZE="$(du -sk "$PKG_DIR" | cut -f1)"
 cat << EOF > "$PKG_DIR/DEBIAN/control"
 Package: polonos-aplikacje
-Version: 1.4.1
+Version: ${APP_VERSION}
 Section: admin
 Priority: optional
 Architecture: all
@@ -125,6 +127,7 @@ set -e
 echo "PolonOS Aplikacje: Konfigurowanie uprawnień i skrótów..."
 chmod -R 755 /opt/polonos-aplikacje || true
 chmod 755 /usr/bin/polonos-aplikacje || true
+chmod 644 /etc/xdg/autostart/polonos-aplikacje.desktop /usr/share/applications/polonos-aplikacje.desktop 2>/dev/null || true
 
 if grep -qi "PolonOS" /etc/lsb-release 2>/dev/null || grep -qi "PolonOS" /etc/os-release 2>/dev/null || [ -f /usr/bin/polonos-welcome ] || [ -d /usr/lib/polonos-welcome ] || [ -f /usr/bin/polonos-set-start-icon ]; then
     cat << 'BRANDING_EOF' > /usr/sbin/polonos-restore-branding
@@ -141,7 +144,7 @@ if [ -z "$POLONOS_VER" ] && grep -qi '^ID=polonos' /etc/os-release 2>/dev/null; 
     POLONOS_VER="$(grep '^VERSION_ID=' /etc/os-release 2>/dev/null | cut -d= -f2 | tr -d '"' | tr -d "'")"
 fi
 if [ -z "$POLONOS_VER" ]; then
-    POLONOS_VER="1.3"
+    POLONOS_VER="1.4"
 fi
 
 if ! grep -qi '^ID=polonos' /etc/os-release 2>/dev/null || ! grep -qi '^ID=polonos' /usr/lib/os-release 2>/dev/null; then
@@ -180,6 +183,180 @@ BRANDING_EOF
 DPkg::Post-Invoke { "if [ -x /usr/sbin/polonos-restore-branding ]; then /usr/sbin/polonos-restore-branding || true; fi"; };
 APT_HOOK_EOF
     /usr/sbin/polonos-restore-branding || true
+
+    # Zabezpieczenie /etc/kernel/postinst.d/dkms przed blokowaniem tworzenia initramfs
+    if [ -d /etc/kernel/postinst.d ]; then
+        cat << 'DKMS_HOOK_EOF' > /etc/kernel/postinst.d/dkms
+#!/bin/sh
+inst_kern=$1
+if [ -x /usr/lib/dkms/dkms_autoinstaller ]; then
+    /usr/lib/dkms/dkms_autoinstaller start "$inst_kern" || echo "[PolonOS] Ostrzeżenie: Kompilacja modułu DKMS dla jądra $inst_kern nie powiodła się. Kontynuowanie generowania initramfs..."
+fi
+exit 0
+DKMS_HOOK_EOF
+        chmod 755 /etc/kernel/postinst.d/dkms
+    fi
+
+    # Przejrzysty i bezpieczny skrypt /etc/grub.d/10_linux (tylko 2 lub 3 opcje, wymóg istnienia initrd)
+    if [ -d /etc/grub.d ] && [ -f /etc/grub.d/10_linux ]; then
+        cat << 'GRUB_EOF' > /etc/grub.d/10_linux
+#! /bin/sh
+set -e
+
+prefix="/usr"
+exec_prefix="/usr"
+datarootdir="/usr/share"
+
+. "$pkgdatadir/grub-mkconfig_lib"
+
+export TEXTDOMAIN=grub
+export TEXTDOMAINDIR="${datarootdir}/locale"
+
+list=""
+for i in /boot/vmlinuz-* /boot/vmlinux-* ; do
+    if grub_file_is_not_garbage "$i" ; then list="$list $i" ; fi
+done
+
+if [ -z "$list" ]; then
+    exit 0
+fi
+
+find_initrd_for_version() {
+    _dir="$1"
+    _ver="$2"
+    for _cand in "initrd.img-${_ver}" "initrd-${_ver}.img" "initramfs-${_ver}.img" ; do
+        if test -e "${_dir}/${_cand}" ; then
+            echo "${_cand}"
+            return 0
+        fi
+    done
+    return 1
+}
+
+valid_kernels=""
+for k in $(echo $list | tr " " "\n" | sort -V -r); do
+    k_base=$(basename "$k")
+    k_dir=$(dirname "$k")
+    k_ver=$(echo "$k_base" | sed -e "s,^[^0-9]*-,,g")
+    if find_initrd_for_version "$k_dir" "$k_ver" >/dev/null 2>&1; then
+        valid_kernels="$valid_kernels $k"
+    fi
+done
+
+if [ -n "$valid_kernels" ]; then
+    sorted_kernels="$valid_kernels"
+else
+    sorted_kernels=$(echo $list | tr " " "\n" | sort -V -r)
+fi
+
+latest_kernel=$(echo $sorted_kernels | tr " " "\n" | grep -v '^$' | head -n 1)
+prev_kernel=$(echo $sorted_kernels | tr " " "\n" | grep -v '^$' | sed -n '2p')
+
+basename=$(basename "$latest_kernel")
+dirname=$(dirname "$latest_kernel")
+rel_dirname=$(make_system_path_relative_to_its_root "$dirname")
+version=$(echo "$basename" | sed -e "s,^[^0-9]*-,,g")
+initrd=$(find_initrd_for_version "$dirname" "$version" || true)
+
+case "x${GRUB_FS}" in
+    xbtrfs)
+        rootsubvol="$(make_system_path_relative_to_its_root /)"
+        rootsubvol="${rootsubvol#/}"
+        if [ "x${rootsubvol}" != x ]; then
+            GRUB_CMDLINE_LINUX="rootflags=subvol=${rootsubvol} ${GRUB_CMDLINE_LINUX}"
+        fi
+        ;;
+esac
+
+# 1. Główna opcja PolonOS
+echo "menuentry 'PolonOS' --class polonos --class gnu-linux --class gnu --class os \$menuentry_id_option 'gnulinux-simple-${GRUB_DEVICE_UUID}' {"
+if [ -n "$GRUB_GFXPAYLOAD_LINUX" ]; then
+    echo "	set gfxpayload=$GRUB_GFXPAYLOAD_LINUX"
+fi
+echo "	insmod gzio"
+echo "	insmod part_gpt"
+echo "	insmod part_msdos"
+echo "	insmod ext2"
+if [ "x${GRUB_FS}" = "xbtrfs" ]; then
+    echo "	insmod btrfs"
+elif [ "x${GRUB_FS}" = "xxfs" ]; then
+    echo "	insmod xfs"
+elif [ "x${GRUB_FS}" = "xf2fs" ]; then
+    echo "	insmod f2fs"
+fi
+echo "	search --no-floppy --fs-uuid --set=root ${GRUB_DEVICE_UUID}"
+echo "	echo 'Ładowanie systemu PolonOS...'"
+echo "	linux ${rel_dirname}/${basename} root=UUID=${GRUB_DEVICE_UUID} ro ${GRUB_CMDLINE_LINUX_DEFAULT} ${GRUB_CMDLINE_LINUX}"
+if [ -n "$initrd" ]; then
+    echo "	initrd ${rel_dirname}/${initrd}"
+fi
+echo "}"
+
+# 2. Opcja PolonOS (tryb awaryjny)
+echo "menuentry 'PolonOS (tryb awaryjny)' --class polonos --class gnu-linux --class gnu --class os \$menuentry_id_option 'gnulinux-recovery-${GRUB_DEVICE_UUID}' {"
+if [ -n "$GRUB_GFXPAYLOAD_LINUX" ]; then
+    echo "	set gfxpayload=$GRUB_GFXPAYLOAD_LINUX"
+fi
+echo "	insmod gzio"
+echo "	insmod part_gpt"
+echo "	insmod part_msdos"
+echo "	insmod ext2"
+if [ "x${GRUB_FS}" = "xbtrfs" ]; then
+    echo "	insmod btrfs"
+elif [ "x${GRUB_FS}" = "xxfs" ]; then
+    echo "	insmod xfs"
+elif [ "x${GRUB_FS}" = "xf2fs" ]; then
+    echo "	insmod f2fs"
+fi
+echo "	search --no-floppy --fs-uuid --set=root ${GRUB_DEVICE_UUID}"
+echo "	echo 'Ładowanie systemu PolonOS (tryb awaryjny)...'"
+echo "	linux ${rel_dirname}/${basename} root=UUID=${GRUB_DEVICE_UUID} ro ${GRUB_CMDLINE_LINUX_RECOVERY} ${GRUB_CMDLINE_LINUX}"
+if [ -n "$initrd" ]; then
+    echo "	initrd ${rel_dirname}/${initrd}"
+fi
+echo "}"
+
+# 3. Opcja zapasowa: jedno poprzednie jądro
+if [ -n "$prev_kernel" ] && [ "$prev_kernel" != "$latest_kernel" ]; then
+    p_base=$(basename "$prev_kernel")
+    p_dir=$(dirname "$prev_kernel")
+    p_rel_dir=$(make_system_path_relative_to_its_root "$p_dir")
+    p_ver=$(echo "$p_base" | sed -e "s,^[^0-9]*-,,g")
+    p_initrd=$(find_initrd_for_version "$p_dir" "$p_ver" || true)
+    if [ -n "$p_initrd" ]; then
+        echo "menuentry 'PolonOS (poprzednia wersja jądra)' --class polonos --class gnu-linux --class gnu --class os \$menuentry_id_option 'gnulinux-prev-${GRUB_DEVICE_UUID}' {"
+        if [ -n "$GRUB_GFXPAYLOAD_LINUX" ]; then
+            echo "	set gfxpayload=$GRUB_GFXPAYLOAD_LINUX"
+        fi
+        echo "	insmod gzio"
+        echo "	insmod part_gpt"
+        echo "	insmod part_msdos"
+        echo "	insmod ext2"
+        if [ "x${GRUB_FS}" = "xbtrfs" ]; then
+            echo "	insmod btrfs"
+        elif [ "x${GRUB_FS}" = "xxfs" ]; then
+            echo "	insmod xfs"
+        elif [ "x${GRUB_FS}" = "xf2fs" ]; then
+            echo "	insmod f2fs"
+        fi
+        echo "	search --no-floppy --fs-uuid --set=root ${GRUB_DEVICE_UUID}"
+        echo "	echo 'Ładowanie poprzedniej wersji jądra PolonOS...'"
+        echo "	linux ${p_rel_dir}/${p_base} root=UUID=${GRUB_DEVICE_UUID} ro ${GRUB_CMDLINE_LINUX_DEFAULT} ${GRUB_CMDLINE_LINUX}"
+        echo "	initrd ${p_rel_dir}/${p_initrd}"
+        echo "}"
+    fi
+fi
+GRUB_EOF
+        chmod 755 /etc/grub.d/10_linux
+    fi
+
+    if [ -f /etc/default/grub ]; then
+        if grep -q "GRUB_DISABLE_OS_PROBER" /etc/default/grub; then
+            sed -i 's/^#*GRUB_DISABLE_OS_PROBER=.*/GRUB_DISABLE_OS_PROBER=false/g' /etc/default/grub 2>/dev/null || true
+        else
+            echo "GRUB_DISABLE_OS_PROBER=false" >> /etc/default/grub
+        fi
+    fi
 fi
 
 if command -v update-desktop-database >/dev/null 2>&1; then
@@ -208,10 +385,19 @@ chmod 755 "$PKG_DIR/DEBIAN/prerm"
 echo "Budowanie pakietu debianowego..."
 chmod 755 "$PKG_DIR" "$PKG_DIR/DEBIAN"
 chmod 644 "$PKG_DIR/DEBIAN/control"
-dpkg-deb --build "$PKG_DIR" "$SCRIPT_DIR/polonos-aplikacje_1.4.1_amd64.deb"
-cp "$SCRIPT_DIR/polonos-aplikacje_1.4.1_amd64.deb" "$SCRIPT_DIR/polonos-aplikacje.deb"
+dpkg-deb --build "$PKG_DIR" "$SCRIPT_DIR/polonos-aplikacje_${APP_VERSION}_amd64.deb"
+cp "$SCRIPT_DIR/polonos-aplikacje_${APP_VERSION}_amd64.deb" "$SCRIPT_DIR/polonos-aplikacje.deb"
+
+DEB_SIZE="$(stat -c%s "$SCRIPT_DIR/polonos-aplikacje.deb" 2>/dev/null || echo 512000)"
+cat << EOF > "$SCRIPT_DIR/version.json"
+{
+    "version": "${APP_VERSION}",
+    "deb_url": "https://raw.githubusercontent.com/przemekszlagor/PolonOS/main/polonos-aplikacje/polonos-aplikacje.deb",
+    "size_bytes": ${DEB_SIZE}
+}
+EOF
 
 # Czyszczenie śmieci budowania
 rm -rf "$BUILD_DIR"
 
-echo "=== Sukces! Pakiet polonos-aplikacje_1.4.1_amd64.deb został utworzony! ==="
+echo "=== Sukces! Pakiet polonos-aplikacje_${APP_VERSION}_amd64.deb (oraz version.json) został utworzony! ==="

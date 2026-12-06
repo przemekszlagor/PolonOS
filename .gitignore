@@ -216,3 +216,10 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# PolonOS release artifacts (published via GitHub Releases, not git history)
+polonos-upgrade-*.tar.gz
+build_upgrade_pkg/
+public-apt-repo/
+create-apt-repo.sh
+

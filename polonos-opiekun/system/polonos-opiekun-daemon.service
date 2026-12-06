@@ -1,0 +1,17 @@
+[Unit]
+Description=PolonOS Opiekun - Usługa kontroli rodzicielskiej (Daemon)
+Documentation=https://polonos.org/
+After=dbus.service systemd-logind.service polkit.service
+Requires=dbus.service
+
+[Service]
+Type=simple
+User=root
+Group=root
+ExecStart=/usr/bin/python3 /opt/polonos-opiekun/src/daemon/opiekun_daemon.py
+Restart=always
+RestartSec=3
+Environment="PYTHONUNBUFFERED=1"
+
+[Install]
+WantedBy=multi-user.target

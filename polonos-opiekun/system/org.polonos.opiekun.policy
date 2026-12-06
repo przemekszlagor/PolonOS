@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC
+ "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>PolonOS</vendor>
+  <vendor_url>https://polonos.org/</vendor_url>
+  <icon_name>polonos-opiekun</icon_name>
+
+  <action id="org.polonos.opiekun.manage">
+    <description>Zarządzanie kontrolą rodzicielską PolonOS Opiekun</description>
+    <description xml:lang="pl">Zarządzanie kontrolą rodzicielską PolonOS Opiekun</description>
+    <message>Wymagana jest autoryzacja administratora (rodzica), aby zmienić ustawienia kontroli rodzicielskiej PolonOS Opiekun.</message>
+    <message xml:lang="pl">Wymagana jest autoryzacja administratora (rodzica), aby zmienić ustawienia kontroli rodzicielskiej PolonOS Opiekun.</message>
+    <defaults>
+      <allow_any>auth_admin_keep</allow_any>
+      <allow_inactive>auth_admin_keep</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/python3</annotate>
+    <annotate key="org.freedesktop.policykit.exec.allow_gui">true</annotate>
+  </action>
+</policyconfig>

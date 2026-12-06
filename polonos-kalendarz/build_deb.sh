@@ -79,7 +79,7 @@ cp ui/polonos-kalendarz-logo.png "$PKG_DIR/usr/share/pixmaps/polonos-kalendarz.p
 echo "Tworzenie pliku kontrolnego..."
 cat << 'EOF' > "$PKG_DIR/DEBIAN/control"
 Package: polonos-kalendarz
-Version: 1.3.0
+Version: 1.4.0
 Section: utils
 Priority: optional
 Architecture: amd64
@@ -100,8 +100,8 @@ set -e
 
 echo "PolonOS Kalendarz: Konfigurowanie aplikacji..."
 
-# Wykonaj tworzenie środowiska opcjonalnie jeśli jest dostęp do sieci
-if ping -c 1 8.8.8.8 >/dev/null 2>&1; then
+# Wykonaj tworzenie środowiska opcjonalnie jeśli nie istnieje i jest dostęp do sieci
+if [ ! -d /opt/polonos-kalendarz/.venv ] && ping -c 1 -W 2 8.8.8.8 >/dev/null 2>&1; then
     echo "Dostęp do sieci wykryty, próba konfiguracji wirtualnego środowiska..."
     python3 -m venv --without-pip /opt/polonos-kalendarz/.venv 2>/dev/null || true
     curl -sS https://bootstrap.pypa.io/get-pip.py -o /tmp/get-pip.py 2>/dev/null || true
@@ -138,6 +138,7 @@ chmod 755 "$PKG_DIR/DEBIAN/prerm"
 
 # 10. Budowanie pakietu deb za pomocą dpkg-deb
 echo "Budowanie pakietu debianowego..."
+chmod 755 "$PKG_DIR/DEBIAN"
 dpkg-deb --build "$PKG_DIR" polonos-kalendarz.deb
 
 # Czyszczenie śmieci budowania

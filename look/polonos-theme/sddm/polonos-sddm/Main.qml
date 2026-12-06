@@ -238,7 +238,7 @@ Item {
                         visible: !userListComponent.showUsernamePrompt
                     }]
 
-                onLoginRequest: {
+                onLoginRequest: function(username, password) {
                     root.notificationMessage = ""
                     sddm.login(username, password, sessionButton.currentIndex)
                 }
@@ -345,7 +345,7 @@ Item {
                     }
                 }
 
-                onLoginRequest: {
+                onLoginRequest: function(username, password) {
                     root.notificationMessage = ""
                     sddm.login(username, password, sessionButton.currentIndex)
                 }
