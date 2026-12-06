@@ -2,7 +2,7 @@
 
 **PolonOS** to polski, prosty w obsłudze i szybki system operacyjny dla każdego — oparty na stabilnych fundamentach Debiana (Testing/Trixie) oraz nowoczesnym pulpicie **KDE Plasma 6**. Został przygotowany tak, aby od pierwszego uruchomienia wszystko działało płynnie i bez potrzeby wpisywania komend w terminalu.
 
-📄 **[Pobierz broszurę PDF: Co nowego w PolonOS 1.4-KDE?](https://github.com/przemekszlagor/PolonOS/raw/main/PolonOS-1.4-Informacje-o-zmianach.pdf)**
+📄 **[Zobacz pełny opis zmian w PolonOS 1.4-KDE (Dokument Google)](https://docs.google.com/document/d/1WvXVk5zjOIT7tUw6sOXgs5lvfIgN0SmO0YDvek8-2VE/edit?tab=t.0)**
 
 ---
 
@@ -11,7 +11,7 @@
 Dla nowych instalacji (na komputerze, laptopie lub maszynie wirtualnej):
 
 * **[SourceForge — pobierz PolonOS 1.4-KDE (.iso)](https://sourceforge.net/projects/polonos/files/latest/download)**
-* **[GitHub Releases (v1.4) — paczka aktualizacyjna, broszura PDF i pliki .deb](https://github.com/przemekszlagor/PolonOS/releases/tag/v1.4)**
+* **[GitHub Releases (v1.4) — paczka aktualizacyjna i pliki .deb](https://github.com/przemekszlagor/PolonOS/releases/tag/v1.4)**
 
 > **Wskazówka:** Plik ISO nagrasz najprościej na pendrive za pomocą **Ventoy** (wystarczy skopiować plik ISO na pendrive), **BalenaEtcher** lub **Rufus**.
 
