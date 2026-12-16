@@ -8,6 +8,7 @@ from PyQt6.QtWidgets import (
 from PyQt6.QtCore import Qt, QProcess
 from PyQt6.QtGui import QFont
 from ui.assets_helper import get_logo_pixmap, get_logo_icon
+from ui.styles import get_status_color
 
 DEB_MIME_TYPES = [
     "application/vnd.debian.binary-package",
@@ -157,12 +158,13 @@ class SettingsDialog(QDialog):
         font_t.setPointSize(14)
         font_t.setBold(True)
         lbl_title.setFont(font_t)
-        lbl_title.setStyleSheet("color: #ffffff;")
+        lbl_title.setProperty("class", "title_text")
 
         lbl_sub = QLabel(
             "Wybierz, czy program ma domyślnie otwierać i instalować pobrane pakiety .deb."
         )
-        lbl_sub.setStyleSheet("color: #a1a1aa; font-size: 12px;")
+        lbl_sub.setProperty("class", "muted_text")
+        lbl_sub.setStyleSheet("font-size: 12px;")
 
         title_box.addWidget(lbl_title)
         title_box.addWidget(lbl_sub)
@@ -177,7 +179,8 @@ class SettingsDialog(QDialog):
         deb_layout.setSpacing(8)
 
         lbl_deb_h = QLabel("Obsługa plików instalacyjnych Debian (.deb)")
-        lbl_deb_h.setStyleSheet("color: #ffffff; font-weight: bold; font-size: 13px;")
+        lbl_deb_h.setProperty("class", "title_text")
+        lbl_deb_h.setStyleSheet("font-weight: bold; font-size: 13px;")
 
         lbl_deb_desc = QLabel(
             "Czy chcesz powiązać PolonOS Aplikacje z plikami .deb? "
@@ -185,11 +188,12 @@ class SettingsDialog(QDialog):
             "(np. Dolphin) otworzy instalator PolonOS Aplikacje i pozwoli zainstalować program jednym kliknięciem."
         )
         lbl_deb_desc.setWordWrap(True)
-        lbl_deb_desc.setStyleSheet("color: #d4d4d8; font-size: 12px; line-height: 1.4;")
+        lbl_deb_desc.setProperty("class", "body_text")
+        lbl_deb_desc.setStyleSheet("font-size: 12px; line-height: 1.4;")
 
         self.chk_deb_assoc = QCheckBox("Powiąż pliki .deb z programem PolonOS Aplikacje (zalecane)")
         self.chk_deb_assoc.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.chk_deb_assoc.setStyleSheet("color: #ffffff; font-weight: bold; font-size: 13px; margin-top: 4px;")
+        self.chk_deb_assoc.setStyleSheet("font-weight: bold; font-size: 13px; margin-top: 4px;")
 
         settings = load_app_settings()
         if self.is_first_run and not settings.get("first_run_completed", False):
@@ -354,18 +358,19 @@ class DebPackageDialog(QDialog):
         font_t.setPointSize(16)
         font_t.setBold(True)
         lbl_name.setFont(font_t)
-        lbl_name.setStyleSheet("color: #ffffff;")
+        lbl_name.setProperty("class", "title_text")
 
         lbl_meta = QLabel(f"Architektura: {pkg_arch}  |  Rozmiar: {size_str}\nOpiekun: {pkg_maint}")
-        lbl_meta.setStyleSheet("color: #a1a1aa; font-size: 12px;")
+        lbl_meta.setProperty("class", "muted_text")
+        lbl_meta.setStyleSheet("font-size: 12px;")
 
         is_already_installed = self.apt_manager.is_package_installed(pkg_name) if self.apt_manager else False
         if is_already_installed:
             self.lbl_status = QLabel("✓ Pakiet jest już zainstalowany w systemie (możesz zainstalować ponownie / zaktualizować)")
-            self.lbl_status.setStyleSheet("color: #34d399; font-weight: bold; font-size: 12px;")
+            self.lbl_status.setStyleSheet(f"color: {get_status_color('success')}; font-weight: bold; font-size: 12px;")
         else:
             self.lbl_status = QLabel(f"• Plik gotowy do instalacji: {os.path.basename(self.deb_path)}")
-            self.lbl_status.setStyleSheet("color: #fbbf24; font-weight: bold; font-size: 12px;")
+            self.lbl_status.setStyleSheet(f"color: {get_status_color('warning')}; font-weight: bold; font-size: 12px;")
 
         title_box.addWidget(lbl_name)
         title_box.addWidget(lbl_meta)
@@ -379,11 +384,13 @@ class DebPackageDialog(QDialog):
         d_layout.setContentsMargins(16, 12, 16, 12)
 
         lbl_desc_title = QLabel("Opis pakietu:")
-        lbl_desc_title.setStyleSheet("font-weight: bold; color: #ffffff; font-size: 13px;")
+        lbl_desc_title.setProperty("class", "title_text")
+        lbl_desc_title.setStyleSheet("font-weight: bold; font-size: 13px;")
 
         lbl_desc = QLabel(self.meta.get("Description", ""))
         lbl_desc.setWordWrap(True)
-        lbl_desc.setStyleSheet("color: #d4d4d8; font-size: 12px; line-height: 1.4;")
+        lbl_desc.setProperty("class", "body_text")
+        lbl_desc.setStyleSheet("font-size: 12px; line-height: 1.4;")
 
         d_layout.addWidget(lbl_desc_title)
         d_layout.addWidget(lbl_desc)
@@ -415,7 +422,7 @@ class DebPackageDialog(QDialog):
     def install_deb_file(self):
         if not os.path.isfile(self.deb_path):
             self.lbl_status.setText("Nie znaleziono pliku .deb na dysku.")
-            self.lbl_status.setStyleSheet("color: #f87171; font-weight: bold;")
+            self.lbl_status.setStyleSheet(f"color: {get_status_color('error')}; font-weight: bold;")
             return
 
         self.btn_install.setEnabled(False)
@@ -449,7 +456,7 @@ class DebPackageDialog(QDialog):
                 self.apt_manager.refresh_installed_cache()
             self.console.appendPlainText("\n[PolonOS] ✓ Pakiet .deb został zainstalowany pomyślnie!")
             self.lbl_status.setText("✓ Pakiet został pomyślnie zainstalowany w systemie!")
-            self.lbl_status.setStyleSheet("color: #34d399; font-weight: bold; font-size: 13px;")
+            self.lbl_status.setStyleSheet(f"color: {get_status_color('success')}; font-weight: bold; font-size: 13px;")
             self.btn_install.setVisible(False)
             self.btn_close.setObjectName("primary_btn")
             self.btn_close.style().unpolish(self.btn_close)
@@ -457,5 +464,5 @@ class DebPackageDialog(QDialog):
         else:
             self.console.appendPlainText(f"\n[PolonOS] Błąd podczas instalacji pakietu (kod {exit_code}).")
             self.lbl_status.setText(f"Instalacja nie powiodła się (kod {exit_code}).")
-            self.lbl_status.setStyleSheet("color: #f87171; font-weight: bold;")
+            self.lbl_status.setStyleSheet(f"color: {get_status_color('error')}; font-weight: bold;")
             self.btn_install.setEnabled(True)

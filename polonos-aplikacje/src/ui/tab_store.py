@@ -7,6 +7,7 @@ from PyQt6.QtWidgets import (
 from PyQt6.QtCore import Qt, QProcess, QSize
 from PyQt6.QtGui import QFont, QIcon, QColor
 from ui.assets_helper import get_logo_pixmap
+from ui.styles import get_status_color
 
 class AppDetailDialog(QDialog):
     def __init__(self, app_data, apt_manager, parent=None):
@@ -42,20 +43,21 @@ class AppDetailDialog(QDialog):
         font_t.setPointSize(16)
         font_t.setBold(True)
         lbl_name.setFont(font_t)
-        lbl_name.setStyleSheet("color: #ffffff;")
+        lbl_name.setProperty("class", "title_text")
 
         lbl_pkg = QLabel(f"Pakiet: {self.app_data['package']}  |  Kategoria: {self.app_data.get('category', 'System')}  |  Licencja: {self.app_data.get('license', 'Open Source')}")
-        lbl_pkg.setStyleSheet("color: #a1a1aa; font-size: 12px;")
+        lbl_pkg.setProperty("class", "muted_text")
+        lbl_pkg.setStyleSheet("font-size: 12px;")
 
         is_inst = self.apt_manager.is_package_installed(self.app_data['package'])
         inst_type = self.apt_manager.get_install_type(self.app_data['package']) if self.apt_manager else None
         if is_inst:
             type_badge = " (Flatpak)" if inst_type == "flatpak" else ""
             self.lbl_status = QLabel(f"✓ Zainstalowano w systemie{type_badge}")
-            self.lbl_status.setStyleSheet("color: #34d399; font-weight: bold;")
+            self.lbl_status.setStyleSheet(f"color: {get_status_color('success')}; font-weight: bold;")
         else:
             self.lbl_status = QLabel("• Dostępny do instalacji")
-            self.lbl_status.setStyleSheet("color: #fbbf24;")
+            self.lbl_status.setStyleSheet(f"color: {get_status_color('warning')};")
 
         title_box.addWidget(lbl_name)
         title_box.addWidget(lbl_pkg)
@@ -72,11 +74,13 @@ class AppDetailDialog(QDialog):
         d_layout.setContentsMargins(16, 14, 16, 14)
 
         lbl_desc_t = QLabel("Opis programu:")
-        lbl_desc_t.setStyleSheet("font-weight: bold; color: #ffffff; font-size: 13px;")
+        lbl_desc_t.setProperty("class", "title_text")
+        lbl_desc_t.setStyleSheet("font-weight: bold; font-size: 13px;")
 
         lbl_desc = QLabel(self.app_data.get('description', self.app_data.get('short_desc', 'Brak szczegółowego opisu.')))
         lbl_desc.setWordWrap(True)
-        lbl_desc.setStyleSheet("color: #d4d4d8; font-size: 13px; line-height: 1.5;")
+        lbl_desc.setProperty("class", "body_text")
+        lbl_desc.setStyleSheet("font-size: 13px; line-height: 1.5;")
 
         d_layout.addWidget(lbl_desc_t)
         d_layout.addWidget(lbl_desc)
@@ -169,7 +173,10 @@ class AppDetailDialog(QDialog):
             self.apt_manager.refresh_installed_cache()
             is_inst = self.apt_manager.is_package_installed(self.app_data['package'])
             self.lbl_status.setText("✓ Zainstalowano pomyślnie" if is_inst else "• Odinstalowano pomyślnie")
-            self.lbl_status.setStyleSheet("color: #34d399; font-weight: bold;" if is_inst else "color: #a1a1aa; font-weight: bold;")
+            self.lbl_status.setStyleSheet(
+                f"color: {get_status_color('success')}; font-weight: bold;" if is_inst
+                else f"color: {get_status_color('muted')}; font-weight: bold;"
+            )
 
             self.btn_action.setVisible(False)
             self.btn_close.setObjectName("primary_btn")
@@ -202,7 +209,7 @@ class BatchOperationDialog(QDialog):
         font_t.setPointSize(14)
         font_t.setBold(True)
         lbl_title.setFont(font_t)
-        lbl_title.setStyleSheet("color: #ffffff;")
+        lbl_title.setProperty("class", "title_text")
         layout.addWidget(lbl_title)
 
         pkg_frame = QFrame()
@@ -212,12 +219,14 @@ class BatchOperationDialog(QDialog):
 
         pkg_names = [f"• {app['name']} ({app['package']})" for app in self.apps]
         lbl_pkgs = QLabel("\n".join(pkg_names[:10]) + (f"\n... oraz {len(pkg_names)-10} innych" if len(pkg_names) > 10 else ""))
-        lbl_pkgs.setStyleSheet("color: #d4d4d8; font-size: 13px; line-height: 1.4;")
+        lbl_pkgs.setProperty("class", "body_text")
+        lbl_pkgs.setStyleSheet("font-size: 13px; line-height: 1.4;")
         pf_layout.addWidget(lbl_pkgs)
         layout.addWidget(pkg_frame)
 
         self.lbl_status = QLabel("Kliknij przycisk poniżej, aby rozpocząć operację.")
-        self.lbl_status.setStyleSheet("color: #a1a1aa; font-size: 12px;")
+        self.lbl_status.setProperty("class", "muted_text")
+        self.lbl_status.setStyleSheet("font-size: 12px;")
         layout.addWidget(self.lbl_status)
 
         self.console = QPlainTextEdit()
@@ -250,7 +259,7 @@ class BatchOperationDialog(QDialog):
         self.btn_action.setEnabled(False)
         self.console.setVisible(True)
         self.lbl_status.setText("Trwa wykonywanie operacji w systemie...")
-        self.lbl_status.setStyleSheet("color: #fbbf24; font-weight: bold;")
+        self.lbl_status.setStyleSheet(f"color: {get_status_color('warning')}; font-weight: bold;")
 
         packages = [app['package'] for app in self.apps]
         self.console.appendPlainText(f"[PolonOS] Uruchamianie procedury dla {len(packages)} pakietów...")
@@ -310,7 +319,7 @@ class BatchOperationDialog(QDialog):
             self.console.appendPlainText(f"\n[PolonOS] ✓ Operacja dla {len(self.apps)} programów zakończona pomyślnie!")
             self.apt_manager.refresh_installed_cache()
             self.lbl_status.setText("✓ Wszystkie wybrane programy zostały pomyślnie przetworzone!")
-            self.lbl_status.setStyleSheet("color: #34d399; font-weight: bold;")
+            self.lbl_status.setStyleSheet(f"color: {get_status_color('success')}; font-weight: bold;")
 
             self.btn_action.setVisible(False)
             self.btn_close.setObjectName("primary_btn")
@@ -319,7 +328,7 @@ class BatchOperationDialog(QDialog):
         else:
             self.console.appendPlainText(f"\n[PolonOS] Wystąpił błąd podczas operacji (kod {exit_code}).")
             self.lbl_status.setText("Wystąpił błąd podczas instalacji/usuwania.")
-            self.lbl_status.setStyleSheet("color: #f87171; font-weight: bold;")
+            self.lbl_status.setStyleSheet(f"color: {get_status_color('error')}; font-weight: bold;")
             self.btn_action.setEnabled(True)
 
 class TabStore(QWidget):
@@ -351,7 +360,7 @@ class TabStore(QWidget):
         self.search_edit.returnPressed.connect(self.filter_apps)
 
         self.chk_all_apt = QCheckBox("Przeszukuj wszystkie pakiety repozytorium APT")
-        self.chk_all_apt.setStyleSheet("color: #d4d4d8; font-size: 12px;")
+        self.chk_all_apt.setStyleSheet("font-size: 12px;")
         self.chk_all_apt.setChecked(True)
         self.chk_all_apt.toggled.connect(self.filter_apps)
 
@@ -382,26 +391,20 @@ class TabStore(QWidget):
         pills_layout.addStretch()
 
         self.lbl_count = QLabel("Programów: 0")
-        self.lbl_count.setStyleSheet("color: #71717a; font-size: 12px; font-weight: bold;")
+        self.lbl_count.setProperty("class", "subtle_text")
+        self.lbl_count.setStyleSheet("font-size: 12px; font-weight: bold;")
         pills_layout.addWidget(self.lbl_count)
 
         main_layout.addLayout(pills_layout)
 
         batch_bar = QFrame()
-        batch_bar.setStyleSheet("""
-            QFrame {
-                background-color: #1a1a1a;
-                border: 1px solid #2d2d2d;
-                border-radius: 6px;
-                padding: 6px 12px;
-            }
-        """)
+        batch_bar.setObjectName("batch_bar")
         bb_layout = QHBoxLayout(batch_bar)
         bb_layout.setContentsMargins(10, 4, 10, 4)
         bb_layout.setSpacing(12)
 
         self.chk_select_all = QCheckBox("Zaznacz widoczne")
-        self.chk_select_all.setStyleSheet("color: #ffffff; font-weight: 500; font-size: 12px;")
+        self.chk_select_all.setStyleSheet("font-weight: 500; font-size: 12px;")
         self.chk_select_all.clicked.connect(self.toggle_select_all)
 
         self.lbl_selected_count = QLabel("Zaznaczono: 0")
@@ -467,15 +470,7 @@ class TabStore(QWidget):
         splitter.addWidget(self.table)
 
         self.inspector_frame = QFrame()
-        self.inspector_frame.setObjectName("card_frame")
-        self.inspector_frame.setStyleSheet("""
-            QFrame#card_frame {
-                background-color: #1e1e1e;
-                border: 1px solid #2d2d2d;
-                border-radius: 8px;
-                padding: 10px;
-            }
-        """)
+        self.inspector_frame.setObjectName("inspector_frame")
         insp_layout = QHBoxLayout(self.inspector_frame)
         insp_layout.setContentsMargins(14, 8, 14, 8)
         insp_layout.setSpacing(16)
@@ -493,13 +488,15 @@ class TabStore(QWidget):
         font_it.setPointSize(13)
         font_it.setBold(True)
         self.insp_title.setFont(font_it)
-        self.insp_title.setStyleSheet("color: #ffffff;")
+        self.insp_title.setProperty("class", "title_text")
 
         self.insp_meta = QLabel("Zaznacz checkboxy, aby zainstalować wiele programów naraz, lub kliknij podwójnie wiersz.")
-        self.insp_meta.setStyleSheet("color: #a1a1aa; font-size: 11px;")
+        self.insp_meta.setProperty("class", "muted_text")
+        self.insp_meta.setStyleSheet("font-size: 11px;")
 
         self.insp_desc = QLabel("")
-        self.insp_desc.setStyleSheet("color: #d4d4d8; font-size: 12px;")
+        self.insp_desc.setProperty("class", "body_text")
+        self.insp_desc.setStyleSheet("font-size: 12px;")
         self.insp_desc.setWordWrap(True)
 
         insp_info.addWidget(self.insp_title)
@@ -569,6 +566,7 @@ class TabStore(QWidget):
             self.table.insertRow(row_idx)
 
             cb_widget = QWidget()
+            cb_widget.setStyleSheet("background: transparent;")
             cb_layout = QHBoxLayout(cb_widget)
             cb_layout.setContentsMargins(0, 0, 0, 0)
             cb_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -582,7 +580,8 @@ class TabStore(QWidget):
             is_inst = self.apt_manager.is_package_installed(app['package'])
             status_text = "✓ Zainstalowany" if is_inst else "• Dostępny"
             status_item = QTableWidgetItem(status_text)
-            status_item.setForeground(QColor("#34d399") if is_inst else QColor("#a1a1aa"))
+            status_item.setData(Qt.ItemDataRole.UserRole, bool(is_inst))
+            status_item.setForeground(QColor(get_status_color("success")) if is_inst else QColor(get_status_color("muted")))
             status_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
             self.table.setItem(row_idx, 1, status_item)
 
@@ -602,13 +601,9 @@ class TabStore(QWidget):
             self.table.setItem(row_idx, 4, desc_item)
 
             btn_details = QPushButton("Szczegóły")
+            btn_details.setObjectName("details_btn")
             btn_details.setFixedSize(90, 28)
             btn_details.setCursor(Qt.CursorShape.PointingHandCursor)
-            btn_details.setStyleSheet(
-                "QPushButton { background-color: #27272a; color: #f4f4f5; border: 1px solid #3f3f46;"
-                " border-radius: 5px; padding: 0px 6px; font-size: 12px; min-height: 26px; max-height: 26px; }"
-                "QPushButton:hover { background-color: #3f3f46; border-color: #c22e45; color: #ffffff; }"
-            )
             btn_details.clicked.connect(lambda _, a=app: self.open_app_details(a))
 
             cell_widget = QWidget()
@@ -742,3 +737,12 @@ class TabStore(QWidget):
         dialog = AppDetailDialog(app_data, self.apt_manager, self)
         dialog.exec()
         self.load_catalog()
+
+    def refresh_theme_colors(self):
+        succ_col = QColor(get_status_color("success"))
+        muted_col = QColor(get_status_color("muted"))
+        for row in range(self.table.rowCount()):
+            item = self.table.item(row, 1)
+            if item is not None:
+                is_inst = bool(item.data(Qt.ItemDataRole.UserRole))
+                item.setForeground(succ_col if is_inst else muted_col)

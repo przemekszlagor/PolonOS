@@ -6,6 +6,7 @@ from PyQt6.QtCore import Qt, QThread, pyqtSignal, QUrl, QProcess
 from PyQt6.QtGui import QFont, QDesktopServices
 
 from ui.assets_helper import get_logo_pixmap
+from ui.styles import get_status_color
 
 class UpgradeCheckWorker(QThread):
     data_loaded = pyqtSignal(dict)
@@ -39,14 +40,15 @@ class DistUpgradeDialog(QDialog):
         f.setPointSize(15)
         f.setBold(True)
         title.setFont(f)
-        title.setStyleSheet("color: #ffffff;")
+        title.setProperty("class", "title_text")
         layout.addWidget(title)
 
         changelog = self.upgrade_data.get("changelog_pl", "")
         if changelog:
             desc = QLabel(changelog)
             desc.setWordWrap(True)
-            desc.setStyleSheet("color: #d4d4d8; font-size: 13px;")
+            desc.setProperty("class", "body_text")
+            desc.setStyleSheet("font-size: 13px;")
             layout.addWidget(desc)
 
         self.lbl_state = QLabel(
@@ -54,7 +56,7 @@ class DistUpgradeDialog(QDialog):
             "Kliknij przycisk poniżej, aby rozpocząć aktualizację."
         )
         self.lbl_state.setWordWrap(True)
-        self.lbl_state.setStyleSheet("color: #fbbf24; font-size: 12px;")
+        self.lbl_state.setStyleSheet(f"color: {get_status_color('warning')}; font-size: 12px;")
         layout.addWidget(self.lbl_state)
 
         self.console = QPlainTextEdit()
@@ -80,7 +82,7 @@ class DistUpgradeDialog(QDialog):
         self.btn_run.setEnabled(False)
         self.btn_close.setEnabled(False)
         self.lbl_state.setText("Trwa aktualizowanie systemu PolonOS. Nie wyłączaj komputera...")
-        self.lbl_state.setStyleSheet("color: #38bdf8; font-weight: bold; font-size: 13px;")
+        self.lbl_state.setStyleSheet(f"color: {get_status_color('info')}; font-weight: bold; font-size: 13px;")
 
         shell_cmd = self.dist_upgrader.build_upgrade_shell_command(self.upgrade_data)
         self.process = QProcess(self)
@@ -103,14 +105,14 @@ class DistUpgradeDialog(QDialog):
             self.upgrade_succeeded = True
             self.dist_upgrader.reload_os_info()
             self.lbl_state.setText("✓ Aktualizacja zakończona pomyślnie! Uruchom ponownie komputer.")
-            self.lbl_state.setStyleSheet("color: #34d399; font-weight: bold; font-size: 13px;")
+            self.lbl_state.setStyleSheet(f"color: {get_status_color('success')}; font-weight: bold; font-size: 13px;")
             self.btn_run.setVisible(False)
             self.btn_close.setObjectName("primary_btn")
             self.btn_close.style().unpolish(self.btn_close)
             self.btn_close.style().polish(self.btn_close)
         else:
             self.lbl_state.setText(f"Aktualizacja została przerwana lub wystąpił błąd (kod {exit_code}).")
-            self.lbl_state.setStyleSheet("color: #f87171; font-weight: bold; font-size: 13px;")
+            self.lbl_state.setStyleSheet(f"color: {get_status_color('error')}; font-weight: bold; font-size: 13px;")
             self.btn_run.setEnabled(True)
 
 class TabUpgrade(QWidget):
@@ -133,15 +135,19 @@ class TabUpgrade(QWidget):
         f.setPointSize(size)
         f.setBold(True)
         lbl.setFont(f)
-        lbl.setStyleSheet("color: #ffffff; background: transparent; border: none;")
+        lbl.setProperty("class", "title_text")
         lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
         lbl.setWordWrap(True)
         return lbl
 
     @staticmethod
-    def _text(text, color="#a1a1aa", size=13):
+    def _text(text, color=None, size=13):
         lbl = QLabel(text)
-        lbl.setStyleSheet(f"color: {color}; font-size: {size}px; background: transparent; border: none;")
+        if color:
+            lbl.setStyleSheet(f"color: {color}; font-size: {size}px; background: transparent; border: none;")
+        else:
+            lbl.setProperty("class", "muted_text")
+            lbl.setStyleSheet(f"font-size: {size}px; background: transparent; border: none;")
         lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
         lbl.setWordWrap(True)
         return lbl
@@ -169,16 +175,9 @@ class TabUpgrade(QWidget):
         outer.addLayout(row)
         outer.addStretch(2)
 
-    def _main_card(self):
+    def _main_card(self, foreign=False):
         card = QFrame()
-        card.setObjectName("upgrade_card")
-        card.setStyleSheet("""
-            QFrame#upgrade_card {
-                background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #232323, stop:1 #1b1b1b);
-                border: 1px solid #2d2d2d;
-                border-radius: 14px;
-            }
-        """)
+        card.setObjectName("upgrade_card_foreign" if foreign else "upgrade_card")
         lay = QVBoxLayout(card)
         lay.setContentsMargins(36, 32, 36, 32)
         lay.setSpacing(12)
@@ -192,18 +191,17 @@ class TabUpgrade(QWidget):
         return card, lay
 
     def _build_foreign_view(self, col):
-        card, lay = self._main_card()
-        card.setStyleSheet(card.styleSheet().replace("#2d2d2d", "#7f1d1d"))
+        card, lay = self._main_card(foreign=True)
 
         lay.addWidget(self._title(f"Używasz systemu {self.dist_upgrader.pretty_name}"))
         lay.addWidget(self._text(
-            "Aktualizacja do systemu PolonOS jest niemożliwa.<br>"
+            "Aktualizacja do systemu PolonOS jest niemożwa.<br>"
             "Ten moduł działa wyłącznie w systemie PolonOS.",
-            color="#fca5a5", size=14))
+            color=get_status_color("error"), size=14))
         lay.addWidget(self._text(
             f'Zainstaluj system PolonOS — zobacz: '
             f'<a href="{self.POLONOS_URL}" style="color:#e15265; font-weight:bold;">polonos.org</a>',
-            color="#d4d4d8", size=14))
+            size=14))
         lay.itemAt(lay.count() - 1).widget().setOpenExternalLinks(True)
 
         btn_row = QHBoxLayout()
@@ -270,7 +268,7 @@ class TabUpgrade(QWidget):
 
     def check_upgrades(self):
         self.lbl_status.setText("Sprawdzanie dostępności nowej wersji PolonOS...")
-        self.lbl_status.setStyleSheet("color: #a1a1aa; font-size: 14px; background: transparent; border: none;")
+        self.lbl_status.setStyleSheet(f"color: {get_status_color('muted')}; font-size: 14px; background: transparent; border: none;")
         self.btn_check.setEnabled(False)
         self.worker = UpgradeCheckWorker(self.dist_upgrader)
         self.worker.data_loaded.connect(self.on_check_completed)
@@ -283,12 +281,12 @@ class TabUpgrade(QWidget):
         self.dist_upgrade_available_changed.emit(has_upg)
         if has_upg:
             self.lbl_status.setText(f"Dostępna jest nowa wersja: {data['release_name']}")
-            self.lbl_status.setStyleSheet("color: #34d399; font-size: 15px; font-weight: bold; background: transparent; border: none;")
+            self.lbl_status.setStyleSheet(f"color: {get_status_color('success')}; font-size: 15px; font-weight: bold; background: transparent; border: none;")
             self.btn_upgrade.setEnabled(True)
             self.btn_upgrade.setText(f"Aktualizuj do {data['release_name']}")
         else:
             self.lbl_status.setText("✓ Posiadasz najnowszą wersję PolonOS")
-            self.lbl_status.setStyleSheet("color: #34d399; font-size: 14px; background: transparent; border: none;")
+            self.lbl_status.setStyleSheet(f"color: {get_status_color('success')}; font-size: 14px; background: transparent; border: none;")
             self.btn_upgrade.setEnabled(False)
             self.btn_upgrade.setText("Aktualizuj system")
 

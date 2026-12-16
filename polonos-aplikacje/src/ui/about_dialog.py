@@ -40,13 +40,15 @@ class AboutDialog(QDialog):
         font_title.setPointSize(18)
         font_title.setBold(True)
         lbl_name.setFont(font_title)
-        lbl_name.setStyleSheet("color: #ffffff;")
+        lbl_name.setProperty("class", "title_text")
 
-        lbl_ver = QLabel("Wersja 1.4.2 (KDE & Debian)")
-        lbl_ver.setStyleSheet("color: #c22e45; font-weight: bold; font-size: 13px;")
+        lbl_ver = QLabel("Wersja 1.4.3 (KDE & Debian)")
+        lbl_ver.setProperty("class", "accent_text")
+        lbl_ver.setStyleSheet("font-weight: bold; font-size: 13px;")
 
         lbl_sub = QLabel("Menedżer aktualizacji i oprogramowania dystrybucji PolonOS")
-        lbl_sub.setStyleSheet("color: #a1a1aa; font-size: 12px;")
+        lbl_sub.setProperty("class", "muted_text")
+        lbl_sub.setStyleSheet("font-size: 12px;")
 
         title_box.addWidget(lbl_name)
         title_box.addWidget(lbl_ver)
@@ -57,24 +59,12 @@ class AboutDialog(QDialog):
         layout.addLayout(header_layout)
 
         line = QFrame()
+        line.setObjectName("separator_line")
         line.setFrameShape(QFrame.Shape.HLine)
-        line.setStyleSheet("color: #2d2d2d;")
         layout.addWidget(line)
 
         desc_frame = QFrame()
-        desc_frame.setStyleSheet("""
-            QFrame {
-                background-color: #1e1e1e;
-                border: 1px solid #2d2d2d;
-                border-radius: 8px;
-                padding: 14px;
-            }
-            QLabel {
-                color: #d4d4d8;
-                font-size: 12px;
-                line-height: 1.5;
-            }
-        """)
+        desc_frame.setObjectName("card_frame")
         desc_layout = QVBoxLayout(desc_frame)
 
         lbl_desc = QLabel(
@@ -86,6 +76,8 @@ class AboutDialog(QDialog):
             "Składamy serdeczne podziękowania autorom oraz całej społeczności projektu Synaptic za wieloletni wkład w rozwój wolnego oprogramowania.<br><br>"
             "<i>Wydano na licencji GNU General Public License v2.0 (GPL-2.0).</i>"
         )
+        lbl_desc.setProperty("class", "body_text")
+        lbl_desc.setStyleSheet("font-size: 12px; line-height: 1.5;")
         lbl_desc.setWordWrap(True)
         desc_layout.addWidget(lbl_desc)
 

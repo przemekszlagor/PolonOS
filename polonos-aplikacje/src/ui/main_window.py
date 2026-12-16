@@ -5,18 +5,19 @@ from datetime import datetime
 from PyQt6.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel,
     QPushButton, QTabWidget, QFrame, QGridLayout,
-    QProgressBar, QCheckBox, QSystemTrayIcon, QMenu, QApplication
+    QProgressBar, QCheckBox, QSystemTrayIcon, QMenu, QApplication,
+    QAbstractButton, QSizePolicy
 )
-from PyQt6.QtCore import Qt, QTimer, QThread, pyqtSignal
-from PyQt6.QtGui import QFont, QAction
+from PyQt6.QtCore import Qt, QTimer, QThread, pyqtSignal, QPropertyAnimation, QEasingCurve, QSize, QRectF, pyqtProperty
+from PyQt6.QtGui import QFont, QAction, QPainter, QColor, QBrush, QPen
 
-from ui.styles import POLONOS_DARK_STYLE
+from ui.styles import apply_theme, normalize_theme_mode
 from ui.tab_updates import TabUpdates
 from ui.tab_store import TabStore
 from ui.tab_upgrade import TabUpgrade
 from ui.about_dialog import AboutDialog
 from ui.deb_installer_dialog import (
-    SettingsDialog, DebPackageDialog, load_app_settings
+    SettingsDialog, DebPackageDialog, load_app_settings, save_app_settings
 )
 from ui.assets_helper import get_logo_pixmap, get_logo_icon, get_tray_icon
 
@@ -131,6 +132,72 @@ class AppInitWorker(QThread):
         self.apt_manager.refresh_installed_cache()
         self.init_finished.emit()
 
+class ToggleSwitch(QAbstractButton):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setCheckable(True)
+        self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._offset = 3.0
+        self._color_on = QColor("#c22e45")
+        self._color_bg = QColor("#d4d4d8")
+        self._thumb_color = QColor("#ffffff")
+
+        self.anim = QPropertyAnimation(self, b"offset", self)
+        self.anim.setDuration(120)
+        self.anim.setEasingCurve(QEasingCurve.Type.InOutQuad)
+
+    @pyqtProperty(float)
+    def offset(self):
+        return self._offset
+
+    @offset.setter
+    def offset(self, val):
+        self._offset = val
+        self.update()
+
+    def sizeHint(self):
+        return QSize(46, 22)
+
+    def paintEvent(self, _event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+
+        rect = QRectF(0.0, 0.0, float(self.width()), float(self.height()))
+        r = rect.height() / 2.0
+
+        bg_color = self._color_on if self.isChecked() else self._color_bg
+        painter.setBrush(QBrush(bg_color))
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.drawRoundedRect(rect, r, r)
+
+        border_pen = QPen(QColor("#c22e45") if self.isChecked() else QColor("#a1a1aa"), 1)
+        painter.setPen(border_pen)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawRoundedRect(rect.adjusted(0.5, 0.5, -0.5, -0.5), r, r)
+
+        thumb_size = self.height() - 6
+        thumb_rect = QRectF(float(self._offset), 3.0, float(thumb_size), float(thumb_size))
+        painter.setBrush(QBrush(self._thumb_color))
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.drawEllipse(thumb_rect)
+
+    def nextCheckState(self):
+        self.setChecked(not self.isChecked())
+
+    def setChecked(self, checked):
+        super().setChecked(checked)
+        end = float(self.sizeHint().width() - self.sizeHint().height() + 3) if checked else 3.0
+        if self.isVisible():
+            self.anim.stop()
+            self.anim.setStartValue(self._offset)
+            self.anim.setEndValue(end)
+            self.anim.start()
+        else:
+            self._offset = end
+            self.update()
+
+
 class MainWindow(QMainWindow):
     def __init__(self, start_in_tray=False, deb_file_path=None, ipc_server=None):
         super().__init__()
@@ -157,7 +224,9 @@ class MainWindow(QMainWindow):
         self.apt_manager = AptManager()
         self.dist_upgrader = DistUpgrader()
 
-        self.setStyleSheet(POLONOS_DARK_STYLE)
+        app_settings = load_app_settings()
+        self._theme_mode = normalize_theme_mode(app_settings.get("theme_mode", "ciemny"))
+        apply_theme(self._theme_mode)
 
         self.init_ui()
         self.init_tray_daemon()
@@ -202,6 +271,26 @@ class MainWindow(QMainWindow):
 
         header_layout.addStretch()
 
+        theme_lbl = QLabel("Kolorystyka:")
+        theme_lbl.setProperty("class", "subtle_text")
+        theme_lbl.setStyleSheet("font-size: 13px; font-weight: 500; margin-right: 4px;")
+        header_layout.addWidget(theme_lbl)
+
+        self.light_theme_lbl = QLabel("Jasny")
+        header_layout.addWidget(self.light_theme_lbl)
+
+        self.theme_switch = ToggleSwitch(header_bar)
+        is_dark = self._theme_mode == "ciemny"
+        self.theme_switch.setChecked(is_dark)
+        self.theme_switch.clicked.connect(self._on_theme_switch_clicked)
+        header_layout.addWidget(self.theme_switch)
+
+        self.dark_theme_lbl = QLabel("Ciemny")
+        header_layout.addWidget(self.dark_theme_lbl)
+        self._update_theme_labels(is_dark)
+
+        header_layout.addSpacing(14)
+
         btn_settings = QPushButton("Ustawienia")
         btn_settings.setCursor(Qt.CursorShape.PointingHandCursor)
         btn_settings.clicked.connect(self.show_settings)
@@ -238,16 +327,6 @@ class MainWindow(QMainWindow):
 
         self.loading_card = QFrame()
         self.loading_card.setObjectName("loading_card")
-        self.loading_card.setStyleSheet("""
-            QFrame#loading_card {
-                background-color: #1a1a1a;
-                border: 2px solid #c22e45;
-                border-radius: 12px;
-                min-width: 460px;
-                max-width: 520px;
-                padding: 24px;
-            }
-        """)
 
         card_layout = QVBoxLayout(self.loading_card)
         card_layout.setSpacing(12)
@@ -264,12 +343,13 @@ class MainWindow(QMainWindow):
         font_msg.setPointSize(15)
         font_msg.setBold(True)
         lbl_loading_msg.setFont(font_msg)
-        lbl_loading_msg.setStyleSheet("color: #ffffff;")
+        lbl_loading_msg.setProperty("class", "title_text")
         lbl_loading_msg.setAlignment(Qt.AlignmentFlag.AlignCenter)
         card_layout.addWidget(lbl_loading_msg)
 
         lbl_loading_sub = QLabel("Inicjalizacja repozytoriów i przygotowywanie bazy pakietów PolonOS")
-        lbl_loading_sub.setStyleSheet("color: #a1a1aa; font-size: 12px;")
+        lbl_loading_sub.setProperty("class", "muted_text")
+        lbl_loading_sub.setStyleSheet("font-size: 12px;")
         lbl_loading_sub.setAlignment(Qt.AlignmentFlag.AlignCenter)
         card_layout.addWidget(lbl_loading_sub)
 
@@ -277,17 +357,6 @@ class MainWindow(QMainWindow):
         self.init_progress.setRange(0, 0)
         self.init_progress.setFixedHeight(8)
         self.init_progress.setTextVisible(False)
-        self.init_progress.setStyleSheet("""
-            QProgressBar {
-                background-color: #111111;
-                border: 1px solid #2d2d2d;
-                border-radius: 4px;
-            }
-            QProgressBar::chunk {
-                background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #c22e45, stop:1 #e15265);
-                border-radius: 3px;
-            }
-        """)
         card_layout.addWidget(self.init_progress)
 
         self.grid_layout.addWidget(self.loading_card, 0, 0, Qt.AlignmentFlag.AlignCenter)
@@ -296,18 +365,12 @@ class MainWindow(QMainWindow):
 
         bottom_bar = QFrame()
         bottom_bar.setObjectName("bottom_bar")
-        bottom_bar.setStyleSheet("""
-            QFrame#bottom_bar {
-                background-color: #1a1a1a;
-                border-top: 1px solid #2d2d2d;
-            }
-        """)
         bottom_layout = QHBoxLayout(bottom_bar)
         bottom_layout.setContentsMargins(20, 10, 20, 10)
 
         self.chk_autostart = QCheckBox("Uruchamiaj aplikację przy starcie systemu (demon aktualizacji w zasobniku)")
         self.chk_autostart.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.chk_autostart.setStyleSheet("color: #d4d4d8; font-size: 13px;")
+        self.chk_autostart.setStyleSheet("font-size: 13px;")
         self.chk_autostart.setChecked(is_autostart_enabled())
         self.chk_autostart.toggled.connect(self.on_autostart_toggled)
 
@@ -316,28 +379,32 @@ class MainWindow(QMainWindow):
 
         main_layout.addWidget(bottom_bar)
 
+    def _update_theme_labels(self, is_dark: bool):
+        if is_dark:
+            self.light_theme_lbl.setStyleSheet("font-size: 13px; font-weight: normal; color: #71717a;")
+            self.dark_theme_lbl.setStyleSheet("font-size: 13px; font-weight: bold; color: #c22e45;")
+        else:
+            self.light_theme_lbl.setStyleSheet("font-size: 13px; font-weight: bold; color: #e15265;")
+            self.dark_theme_lbl.setStyleSheet("font-size: 13px; font-weight: normal; color: #71717a;")
+
+    def _on_theme_switch_clicked(self, checked: bool):
+        self._theme_mode = "ciemny" if checked else "jasny"
+        settings = load_app_settings()
+        settings["theme_mode"] = self._theme_mode
+        save_app_settings(settings)
+        self._update_theme_labels(checked)
+        apply_theme(self._theme_mode)
+        if hasattr(self, "tab_store") and hasattr(self.tab_store, "refresh_theme_colors"):
+            self.tab_store.refresh_theme_colors()
+        if hasattr(self, "tab_updates") and hasattr(self.tab_updates, "refresh_theme_colors"):
+            self.tab_updates.refresh_theme_colors()
+
     def init_tray_daemon(self):
         self.tray_icon = QSystemTrayIcon(self)
         self.tray_icon.setIcon(get_tray_icon(has_updates=False))
         self.tray_icon.setToolTip("PolonOS Aplikacje — System aktualny")
 
         tray_menu = QMenu(self)
-        tray_menu.setStyleSheet("""
-            QMenu {
-                background-color: #1e1e1e;
-                color: #f4f4f5;
-                border: 1px solid #2d2d2d;
-                padding: 6px;
-            }
-            QMenu::item {
-                padding: 6px 20px;
-                border-radius: 4px;
-            }
-            QMenu::item:selected {
-                background-color: #c22e45;
-                color: #ffffff;
-            }
-        """)
 
         act_open = QAction("Otwórz PolonOS Aplikacje", self)
         act_open.triggered.connect(self.restore_from_tray)

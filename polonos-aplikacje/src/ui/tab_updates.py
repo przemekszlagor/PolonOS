@@ -5,6 +5,7 @@ from PyQt6.QtWidgets import (
 )
 from PyQt6.QtCore import Qt, QThread, pyqtSignal, QProcess
 from PyQt6.QtGui import QFont
+from ui.styles import get_status_color
 
 class UpdateWorker(QThread):
     data_loaded = pyqtSignal(dict)
@@ -25,6 +26,7 @@ class TabUpdates(QWidget):
         self.apt_manager = apt_manager
         self.update_data = None
         self.process = None
+        self._status_kind = "warning"
         self.init_ui()
         if auto_load:
             self.load_updates()
@@ -64,7 +66,7 @@ class TabUpdates(QWidget):
         lbl_st_title.setObjectName("stat_title")
         self.lbl_st_val = QLabel("Analiza repozytoriów")
         self.lbl_st_val.setObjectName("stat_value")
-        self.lbl_st_val.setStyleSheet("color: #fbbf24; font-size: 16px;")
+        self._set_status_style("warning")
         b3_layout.addWidget(lbl_st_title)
         b3_layout.addWidget(self.lbl_st_val)
 
@@ -124,11 +126,18 @@ class TabUpdates(QWidget):
 
         main_layout.addWidget(self.splitter)
 
+    def _set_status_style(self, kind: str):
+        self._status_kind = kind
+        self.lbl_st_val.setStyleSheet(f"color: {get_status_color(kind)}; font-size: 16px;")
+
+    def refresh_theme_colors(self):
+        self._set_status_style(self._status_kind)
+
     def load_updates(self):
         self.lbl_c_val.setText("Sprawdzanie...")
         self.lbl_s_val.setText("Sprawdzanie...")
         self.lbl_st_val.setText("Szukanie zmian")
-        self.lbl_st_val.setStyleSheet("color: #fbbf24; font-size: 16px;")
+        self._set_status_style("warning")
         self.btn_update.setEnabled(False)
 
         self.worker = UpdateWorker(self.apt_manager)
@@ -146,12 +155,12 @@ class TabUpdates(QWidget):
 
         if count == 0:
             self.lbl_st_val.setText("System aktualny ✓")
-            self.lbl_st_val.setStyleSheet("color: #34d399; font-size: 16px;")
+            self._set_status_style("success")
             self.btn_update.setEnabled(False)
             self.btn_update.setText("✓ System jest aktualny")
         else:
             self.lbl_st_val.setText("Dostępne aktualizacje")
-            self.lbl_st_val.setStyleSheet("color: #f87171; font-size: 16px;")
+            self._set_status_style("error")
             self.btn_update.setEnabled(True)
             self.btn_update.setText(f"Aktualizuj system ({count} pakietów - {size_fmt})")
 
@@ -259,7 +268,7 @@ class TabUpdates(QWidget):
             if getattr(self, "_had_self_update", False):
                 self.console.appendPlainText("[PolonOS] ℹ Program PolonOS Aplikacje został zaktualizowany do najnowszej wersji. Uruchom go ponownie, aby załadować nowe funkcje.")
             self.lbl_st_val.setText("System aktualny ✓")
-            self.lbl_st_val.setStyleSheet("color: #34d399; font-size: 16px;")
+            self._set_status_style("success")
         else:
             self.console.appendPlainText(f"\n[PolonOS] Błąd podczas aktualizacji (kod wyjścia {exit_code}).")
 
