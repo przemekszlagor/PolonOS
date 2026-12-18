@@ -35,6 +35,13 @@ if [ -d "$FASTFETCH_SRC" ]; then
     cp -f "$FASTFETCH_SRC/polonos-logo.png" "$PKG_DIR/opt/polonos-aplikacje/src/assets/fastfetch/" 2>/dev/null || true
 fi
 
+# Zaktualizowany PolonOS Welcome (poprawki UI przycinania tekstu)
+WELCOME_SRC="$(dirname "$SCRIPT_DIR")/polonos-welcome"
+if [ -f "$WELCOME_SRC" ]; then
+    cp -f "$WELCOME_SRC" "$PKG_DIR/opt/polonos-aplikacje/src/assets/polonos-welcome"
+    chmod 755 "$PKG_DIR/opt/polonos-aplikacje/src/assets/polonos-welcome"
+fi
+
 # Wrapper zastępujący pozostałości po KDE Plasma Discover w menu Start
 cat << 'DISCOVER_WRAP_EOF' > "$PKG_DIR/usr/bin/plasma-discover"
 #!/bin/sh
@@ -407,6 +414,16 @@ GRUB_EOF
         else
             echo "GRUB_DISABLE_OS_PROBER=false" >> /etc/default/grub
         fi
+    fi
+fi
+
+# Wdrożenie zaktualizowanego PolonOS Welcome (poprawki UI)
+if [ -f /opt/polonos-aplikacje/src/assets/polonos-welcome ]; then
+    cp -f /opt/polonos-aplikacje/src/assets/polonos-welcome /usr/bin/polonos-welcome 2>/dev/null || true
+    chmod 755 /usr/bin/polonos-welcome 2>/dev/null || true
+    if [ -d /usr/lib/polonos-welcome ]; then
+        cp -f /opt/polonos-aplikacje/src/assets/polonos-welcome /usr/lib/polonos-welcome/polonos-welcome.py 2>/dev/null || true
+        chmod 755 /usr/lib/polonos-welcome/polonos-welcome.py 2>/dev/null || true
     fi
 fi
 

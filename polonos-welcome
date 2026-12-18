@@ -821,7 +821,8 @@ class MainWindow(QMainWindow):
         
         # Window properties
         self.setWindowTitle("Witamy w PolonOS")
-        self.setFixedSize(850, 600)
+        self.setMinimumSize(940, 660)
+        self.resize(980, 680)
         
         # Center on screen
         screen = QApplication.primaryScreen().availableGeometry()
@@ -1391,7 +1392,8 @@ class MainWindow(QMainWindow):
         # Specs grid
         grid = QGridLayout()
         grid.setSpacing(8)
-        grid.setColumnMinimumWidth(0, 80)
+        grid.setColumnMinimumWidth(0, 95)
+        grid.setColumnStretch(1, 1)
         
         specs = [
             ("Dystrybucja:", "PolonOS 1.4-KDE"),
@@ -1403,12 +1405,13 @@ class MainWindow(QMainWindow):
         for row, (lbl, val) in enumerate(specs):
             lbl_w = QLabel(lbl)
             lbl_w.setObjectName("card_info_label")
-            grid.addWidget(lbl_w, row, 0)
+            grid.addWidget(lbl_w, row, 0, Qt.AlignmentFlag.AlignTop)
             
             val_w = QLabel(val)
             val_w.setObjectName("card_info_value")
             val_w.setWordWrap(True)
-            grid.addWidget(val_w, row, 1)
+            val_w.setSizePolicy(QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Minimum)
+            grid.addWidget(val_w, row, 1, Qt.AlignmentFlag.AlignTop)
             
         card_sys_layout.addLayout(grid)
         card_sys_layout.addStretch()
@@ -1456,20 +1459,24 @@ class MainWindow(QMainWindow):
         card_gpu_hint = QFrame()
         card_gpu_hint.setObjectName("card")
         card_gpu_hint.setStyleSheet("QFrame#card { background-color: #1e1e1e; border: 1px solid #c22e45; border-radius: 10px; }")
+        card_gpu_hint.setSizePolicy(QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Minimum)
         gpu_hint_layout = QHBoxLayout(card_gpu_hint)
-        gpu_hint_layout.setContentsMargins(16, 12, 16, 12)
+        gpu_hint_layout.setContentsMargins(16, 14, 16, 14)
         gpu_hint_layout.setSpacing(15)
 
         gpu_text_box = QVBoxLayout()
-        gpu_text_box.setSpacing(3)
+        gpu_text_box.setSpacing(4)
         lbl_gpu_title = QLabel("Posiadasz kartę graficzną NVIDIA (np. GTX / RTX 30xx, 40xx, 50xx)?")
+        lbl_gpu_title.setWordWrap(True)
         lbl_gpu_title.setStyleSheet("color: #ffffff; font-weight: bold; font-size: 13px;")
+        lbl_gpu_title.setSizePolicy(QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Minimum)
         lbl_gpu_desc = QLabel(
             "PolonOS uruchamia się domyślnie w bezpiecznym trybie zgodności graficznej (nouveau.modeset=0). "
             "Aby włączyć pełną akcelerację sprzętową 3D, zainstaluj dedykowane sterowniki jednym kliknięciem."
         )
         lbl_gpu_desc.setWordWrap(True)
         lbl_gpu_desc.setStyleSheet("color: #d4d4d8; font-size: 12px;")
+        lbl_gpu_desc.setSizePolicy(QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Minimum)
         gpu_text_box.addWidget(lbl_gpu_title)
         gpu_text_box.addWidget(lbl_gpu_desc)
         gpu_hint_layout.addLayout(gpu_text_box, 1)
