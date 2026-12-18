@@ -209,10 +209,15 @@ class TabUpdates(QWidget):
         if self_update_url:
             self_update_step = (
                 "echo '[PolonOS] Pobieranie nowej wersji PolonOS Aplikacje z repozytorium GitHub...'; "
-                f"if (wget -q -O /tmp/polonos-aplikacje-selfupdate.deb '{self_update_url}' 2>/dev/null || curl -fsSL -o /tmp/polonos-aplikacje-selfupdate.deb '{self_update_url}' 2>/dev/null) "
-                "&& [ -s /tmp/polonos-aplikacje-selfupdate.deb ]; then "
-                "  dpkg -i --force-overwrite /tmp/polonos-aplikacje-selfupdate.deb || apt-get install -f -y; "
-                "  rm -f /tmp/polonos-aplikacje-selfupdate.deb; "
+                "TMP_SELF_DEB=$(mktemp /tmp/polonos-aplikacje-XXXXXX.deb); "
+                f"if (curl -fSL --connect-timeout 10 --max-time 60 -o \"$TMP_SELF_DEB\" '{self_update_url}' "
+                f"|| wget -q --connect-timeout=10 --read-timeout=30 --tries=2 -4 -O \"$TMP_SELF_DEB\" '{self_update_url}') "
+                "&& [ -s \"$TMP_SELF_DEB\" ]; then "
+                "  dpkg -i --force-overwrite \"$TMP_SELF_DEB\" || apt-get install -f -y; "
+                "  rm -f \"$TMP_SELF_DEB\"; "
+                "else "
+                "  rm -f \"$TMP_SELF_DEB\"; "
+                "  echo '[PolonOS] Błąd: Nie udało się pobrać aktualizacji PolonOS Aplikacje z GitHub.'; "
                 "fi; "
             )
 
@@ -220,10 +225,15 @@ class TabUpdates(QWidget):
         if opiekun_update_url:
             opiekun_update_step = (
                 "echo '[PolonOS] Pobieranie nowej wersji PolonOS Opiekun z repozytorium GitHub...'; "
-                f"if (wget -q -O /tmp/polonos-opiekun-update.deb '{opiekun_update_url}' 2>/dev/null || curl -fsSL -o /tmp/polonos-opiekun-update.deb '{opiekun_update_url}' 2>/dev/null) "
-                "&& [ -s /tmp/polonos-opiekun-update.deb ]; then "
-                "  dpkg -i --force-overwrite /tmp/polonos-opiekun-update.deb || apt-get install -f -y; "
-                "  rm -f /tmp/polonos-opiekun-update.deb; "
+                "TMP_OPK_DEB=$(mktemp /tmp/polonos-opiekun-XXXXXX.deb); "
+                f"if (curl -fSL --connect-timeout 10 --max-time 60 -o \"$TMP_OPK_DEB\" '{opiekun_update_url}' "
+                f"|| wget -q --connect-timeout=10 --read-timeout=30 --tries=2 -4 -O \"$TMP_OPK_DEB\" '{opiekun_update_url}') "
+                "&& [ -s \"$TMP_OPK_DEB\" ]; then "
+                "  dpkg -i --force-overwrite \"$TMP_OPK_DEB\" || apt-get install -f -y; "
+                "  rm -f \"$TMP_OPK_DEB\"; "
+                "else "
+                "  rm -f \"$TMP_OPK_DEB\"; "
+                "  echo '[PolonOS] Błąd: Nie udało się pobrać aktualizacji PolonOS Opiekun z GitHub.'; "
                 "fi; "
             )
 

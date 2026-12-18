@@ -7,7 +7,7 @@ echo "=== Rozpoczynanie budowania pakietu .deb dla PolonOS Aplikacje ==="
 # 1. Definiowanie katalogów
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BUILD_DIR="$SCRIPT_DIR/build_deb_workspace"
-APP_VERSION="1.4.4"
+APP_VERSION="1.4.5"
 PKG_DIR="$BUILD_DIR/polonos-aplikacje_${APP_VERSION}_amd64"
 
 # Czyszczenie poprzednich buildów
@@ -160,7 +160,7 @@ Priority: optional
 Architecture: all
 Installed-Size: ${INSTALLED_SIZE}
 Maintainer: Przemysław Szlagor <kontakt@polonos.org>
-Depends: python3, python3-pyqt6, python3-apt, pkexec
+Depends: python3, python3-pyqt6, python3-apt, pkexec, curl, chafa
 Description: Menedżer aktualizacji systemowych, oprogramowania oraz dystrybucji PolonOS
  Oficjalna aplikacja graficzna dla PolonOS pozwalająca na jednoklikowe
  aktualizacje pakietów systemowych z podglądem rozmiaru pobierania,

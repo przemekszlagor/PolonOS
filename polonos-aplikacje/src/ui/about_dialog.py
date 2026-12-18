@@ -5,6 +5,7 @@ from PyQt6.QtWidgets import (
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QFont, QPixmap
 from ui.assets_helper import get_logo_pixmap, get_logo_icon
+from backend.dist_upgrader import DistUpgrader
 
 class AboutDialog(QDialog):
     def __init__(self, parent=None):
@@ -42,7 +43,8 @@ class AboutDialog(QDialog):
         lbl_name.setFont(font_title)
         lbl_name.setProperty("class", "title_text")
 
-        lbl_ver = QLabel("Wersja 1.4.3 (KDE & Debian)")
+        app_ver = DistUpgrader().get_local_app_version()
+        lbl_ver = QLabel(f"Wersja {app_ver} (KDE & Debian)")
         lbl_ver.setProperty("class", "accent_text")
         lbl_ver.setStyleSheet("font-weight: bold; font-size: 13px;")
 
