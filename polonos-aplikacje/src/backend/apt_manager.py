@@ -4,17 +4,89 @@ import re
 
 class AptManager:
 
+    APT_TO_FLATPAK = {
+        "kdenlive": "org.kde.kdenlive",
+        "obs-studio": "com.obsproject.Studio",
+        "vlc": "org.videolan.VLC",
+        "gimp": "org.gimp.GIMP",
+        "inkscape": "org.inkscape.Inkscape",
+        "krita": "org.kde.krita",
+        "blender": "org.blender.Blender",
+        "darktable": "org.darktable.Darktable",
+        "shotwell": "org.gnome.Shotwell",
+        "handbrake": "fr.handbrake.ghb",
+        "audacity": "org.audacityteam.Audacity",
+        "telegram-desktop": "org.telegram.desktop",
+        "filezilla": "org.filezillaproject.Filezilla",
+        "transmission-qt": "com.transmissionbt.Transmission",
+        "thunderbird": "org.mozilla.Thunderbird",
+        "firefox-esr": "org.mozilla.firefox",
+        "firefox": "org.mozilla.firefox",
+        "chromium": "org.chromium.Chromium",
+        "lutris": "net.lutris.Lutris",
+        "minetest": "net.minetest.Minetest",
+        "supertuxkart": "net.supertuxkart.SuperTuxKart",
+        "wesnoth": "org.wesnoth.Wesnoth",
+        "0ad": "com.play0ad.zeroad",
+        "kstars": "org.kde.kstars",
+        "stellarium": "org.stellarium.Stellarium",
+        "geogebra": "org.geogebra.GeoGebra",
+        "timeshift": "com.github.teejee2008.timeshift",
+        "bleachbit": "org.bleachbit.BleachBit",
+        "geany": "org.geany.Geany",
+        "qtcreator": "io.qt.qtcreator",
+        "libreoffice": "org.libreoffice.LibreOffice",
+        "okular": "org.kde.okular",
+        "evince": "org.gnome.Evince",
+        "mpv": "io.mpv.Mpv",
+        "clementine": "org.clementine_player.Clementine",
+        "shotcut": "org.shotcut.Shotcut",
+        "discord": "com.discordapp.Discord",
+        "steam": "com.valvesoftware.Steam",
+        "bottles": "com.usebottles.bottles",
+        "code": "com.visualstudio.code",
+        "doublecmd-qt": "org.doublecmd.DoubleCommander",
+        "krusader": "org.kde.krusader",
+        "it.mijorus.gearlever": "it.mijorus.gearlever",
+    }
+
     def __init__(self):
         self._installed_cache = None
         self._flatpak_cache = None
         self._desktop_cache = None
 
-    def get_upgradable_packages(self):
+    def get_flatpak_fallback(self, package_name):
+        return self.APT_TO_FLATPAK.get(package_name)
+
+    def _refresh_user_apt_lists(self):
+        """
+        Refreshes APT package lists into a user-writable cache directory without root
+        so system APT updates appear in the Updates table before clicking Update.
+        Returns the lists directory path on success, or None to use system lists.
+        """
+        try:
+            lists_dir = "/var/lib/apt/lists" if os.geteuid() == 0 else f"/tmp/polonos-apt-lists-{os.getuid()}"
+            os.makedirs(os.path.join(lists_dir, "partial"), exist_ok=True)
+            res = subprocess.run(
+                ["apt-get", "update", "-qq", f"-o=Dir::State::Lists={lists_dir}"],
+                capture_output=True, text=True, timeout=25
+            )
+            if res.returncode == 0:
+                return lists_dir
+        except Exception:
+            pass
+        return None
+
+    def get_upgradable_packages(self, refresh_apt=True):
         packages = []
         total_bytes = 0
+        lists_dir = self._refresh_user_apt_lists() if refresh_apt else None
 
         try:
             import apt
+            if lists_dir:
+                import apt_pkg
+                apt_pkg.config.set("Dir::State::Lists", lists_dir)
             cache = apt.Cache()
             cache.upgrade(dist_upgrade=True)
             changes = cache.get_changes()
@@ -32,7 +104,7 @@ class AptManager:
                         'size_formatted': self.format_size(size)
                     })
         except Exception:
-            cli_data = self._get_upgradable_cli()
+            cli_data = self._get_upgradable_cli(lists_dir=lists_dir)
             packages.extend(cli_data.get('packages', []))
             total_bytes += cli_data.get('total_size_bytes', 0)
 
@@ -42,7 +114,8 @@ class AptManager:
 
         try:
             from backend.dist_upgrader import DistUpgrader
-            self_info = DistUpgrader().check_self_update()
+            du = DistUpgrader()
+            self_info = du.check_self_update()
             if self_info.get("update_available"):
                 already_listed = any(p.get("name", "").startswith("polonos-aplikacje") for p in packages)
                 if not already_listed:
@@ -50,11 +123,26 @@ class AptManager:
                     total_bytes += sz
                     packages.insert(0, {
                         'name': "polonos-aplikacje (GitHub)",
-                        'current_ver': self_info.get("current_ver", "1.4.1"),
-                        'new_ver': self_info.get("new_ver", "1.4.2"),
+                        'current_ver': self_info.get("current_ver", "1.4.3"),
+                        'new_ver': self_info.get("new_ver", "1.4.4"),
                         'size_bytes': sz,
                         'size_formatted': self.format_size(sz),
                         'self_update_url': self_info.get("deb_url", DistUpgrader.DEFAULT_SELF_DEB_URL)
+                    })
+
+            opiekun_info = du.check_opiekun_update()
+            if opiekun_info.get("update_available"):
+                already_op = any(p.get("name", "").startswith("polonos-opiekun") for p in packages)
+                if not already_op:
+                    sz = opiekun_info.get("size_bytes", 720000)
+                    total_bytes += sz
+                    packages.insert(0, {
+                        'name': "polonos-opiekun (GitHub)",
+                        'current_ver': opiekun_info.get("current_ver", "1.4.0"),
+                        'new_ver': opiekun_info.get("new_ver", "1.4.1"),
+                        'size_bytes': sz,
+                        'size_formatted': self.format_size(sz),
+                        'opiekun_update_url': opiekun_info.get("deb_url", DistUpgrader.DEFAULT_OPIEKUN_DEB_URL)
                     })
         except Exception:
             pass
@@ -180,13 +268,16 @@ class AptManager:
             pass
         return 0
 
-    def _get_upgradable_cli(self):
+    def _get_upgradable_cli(self, lists_dir=None):
         packages = []
         total_bytes = 0
         try:
             env = os.environ.copy()
             env["LC_ALL"] = "C"
-            res = subprocess.run(["apt-get", "-s", "dist-upgrade"], capture_output=True, text=True, timeout=15, env=env)
+            cmd = ["apt-get", "-s", "dist-upgrade"]
+            if lists_dir:
+                cmd = ["apt-get", "-s", f"-o=Dir::State::Lists={lists_dir}", "dist-upgrade"]
+            res = subprocess.run(cmd, capture_output=True, text=True, timeout=15, env=env)
             output = res.stdout
 
             for line in output.splitlines():
@@ -323,52 +414,7 @@ class AptManager:
 
     def get_installed_flatpak_id(self, package_name):
         flatpaks = self.get_installed_flatpaks()
-        flatpak_map = {
-            "kdenlive": "org.kde.kdenlive",
-            "obs-studio": "com.obsproject.Studio",
-            "vlc": "org.videolan.VLC",
-            "gimp": "org.gimp.GIMP",
-            "inkscape": "org.inkscape.Inkscape",
-            "krita": "org.kde.krita",
-            "blender": "org.blender.Blender",
-            "darktable": "org.darktable.Darktable",
-            "shotwell": "org.gnome.Shotwell",
-            "handbrake": "fr.handbrake.ghb",
-            "audacity": "org.audacityteam.Audacity",
-            "telegram-desktop": "org.telegram.desktop",
-            "filezilla": "org.filezillaproject.Filezilla",
-            "transmission-qt": "com.transmissionbt.Transmission",
-            "thunderbird": "org.mozilla.Thunderbird",
-            "firefox-esr": "org.mozilla.firefox",
-            "firefox": "org.mozilla.firefox",
-            "chromium": "org.chromium.Chromium",
-            "lutris": "net.lutris.Lutris",
-            "minetest": "net.minetest.Minetest",
-            "supertuxkart": "net.supertuxkart.SuperTuxKart",
-            "wesnoth": "org.wesnoth.Wesnoth",
-            "0ad": "com.play0ad.zeroad",
-            "kstars": "org.kde.kstars",
-            "stellarium": "org.stellarium.Stellarium",
-            "geogebra": "org.geogebra.GeoGebra",
-            "timeshift": "com.github.teejee2008.timeshift",
-            "bleachbit": "org.bleachbit.BleachBit",
-            "geany": "org.geany.Geany",
-            "qtcreator": "io.qt.qtcreator",
-            "libreoffice": "org.libreoffice.LibreOffice",
-            "okular": "org.kde.okular",
-            "evince": "org.gnome.Evince",
-            "mpv": "io.mpv.Mpv",
-            "clementine": "org.clementine_player.Clementine",
-            "shotcut": "org.shotcut.Shotcut",
-            "discord": "com.discordapp.Discord",
-            "steam": "com.valvesoftware.Steam",
-            "bottles": "com.usebottles.bottles",
-            "code": "com.visualstudio.code",
-            "doublecmd-qt": "org.doublecmd.DoubleCommander",
-            "krusader": "org.kde.krusader",
-            "it.mijorus.gearlever": "it.mijorus.gearlever"
-        }
-        mapped = flatpak_map.get(package_name)
+        mapped = self.APT_TO_FLATPAK.get(package_name)
         if mapped and mapped in flatpaks:
             return mapped
 
@@ -472,6 +518,57 @@ class AptManager:
         except Exception:
             return []
 
+    def search_flatpak_packages(self, query, limit=60):
+        if not query or len(query.strip()) < 2:
+            return []
+        import shutil
+        if not shutil.which("flatpak"):
+            return []
+        q = query.strip()
+        results = []
+        try:
+            env = os.environ.copy()
+            env["LC_ALL"] = "C"
+            res = subprocess.run(
+                ["flatpak", "search", "--columns=name,application,description,version", q],
+                capture_output=True, text=True, timeout=10, env=env
+            )
+            if res.returncode != 0 or not res.stdout:
+                return []
+            seen = set()
+            for line in res.stdout.splitlines():
+                if not line.strip():
+                    continue
+                parts = [p.strip() for p in line.split("\t")]
+                if len(parts) < 2:
+                    continue
+                name = parts[0]
+                app_id = parts[1]
+                if not app_id or "." not in app_id or app_id in seen:
+                    continue
+                seen.add(app_id)
+                desc = parts[2] if len(parts) >= 3 and parts[2] else "Aplikacja z repozytorium Flathub (Flatpak)."
+                ver = parts[3] if len(parts) >= 4 and parts[3] else ""
+                is_inst = self.is_package_installed(app_id)
+                ver_info = f"\nWersja: {ver}" if ver else ""
+                results.append({
+                    "id": app_id,
+                    "name": f"{name} (Flatpak)",
+                    "package": app_id,
+                    "category": self._detect_section(app_id + " " + name, desc),
+                    "icon": "package-x-generic",
+                    "short_desc": desc,
+                    "description": f"Nazwa pakietu (Flatpak): {app_id}{ver_info}\n\nOpis:\n{desc}\n\nAplikacja z repozytorium Flathub.",
+                    "license": "Flathub / Flatpak",
+                    "installed": is_inst,
+                    "source": "flatpak"
+                })
+                if len(results) >= limit:
+                    break
+        except Exception:
+            pass
+        return results
+
     def _detect_section(self, name, desc):
         text = (name + " " + desc).lower()
         if any(k in text for k in ["office", "calc", "word", "document", "pdf", "reader", "writer", "biuro"]):
@@ -525,10 +622,10 @@ class AptManager:
             {
                 "id": "evince",
                 "name": "Evince",
-                "package": "evince",
+                "package": "org.gnome.Evince",
                 "category": "Biuro",
                 "icon": "org.gnome.Evince",
-                "short_desc": "Lekka przeglądarka dokumentów i plików PDF.",
+                "short_desc": "Lekka przeglądarka dokumentów i plików PDF (Flatpak).",
                 "description": "Szybka, minimalistyczna przeglądarka plików PDF, PostScript i TIFF.",
                 "license": "GPL-2.0+"
             },
@@ -819,10 +916,10 @@ class AptManager:
             {
                 "id": "doublecmd",
                 "name": "Double Commander",
-                "package": "doublecmd-qt",
+                "package": "org.doublecmd.DoubleCommander",
                 "category": "Narzędzia",
                 "icon": "doublecmd",
-                "short_desc": "Dwupanelowy menedżer plików w stylu Total Commandera (wersja Qt).",
+                "short_desc": "Dwupanelowy menedżer plików w stylu Total Commandera (Flatpak).",
                 "description": "Rozbudowany dwupanelowy menedżer plików inspirowany Total Commanderem, z zakładkami, porównywaniem plików, obsługą archiwów i wbudowanym edytorem tekstu.",
                 "license": "GPL-2.0+"
             },

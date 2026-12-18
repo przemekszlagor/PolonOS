@@ -199,10 +199,11 @@ class ToggleSwitch(QAbstractButton):
 
 
 class MainWindow(QMainWindow):
-    def __init__(self, start_in_tray=False, deb_file_path=None, ipc_server=None):
+    def __init__(self, start_in_tray=False, deb_file_path=None, search_query=None, ipc_server=None):
         super().__init__()
         self._start_in_tray = start_in_tray
         self._initial_deb_path = deb_file_path
+        self._initial_search_query = search_query
         self._ipc_server = ipc_server
         self._active_deb_dialog = None
         self._force_quit = False
@@ -545,6 +546,15 @@ class MainWindow(QMainWindow):
             deb_path = msg.get("deb_path", "")
             if deb_path and os.path.isfile(deb_path):
                 self.handle_external_deb_request(deb_path)
+        elif action == "search":
+            q = msg.get("query", "")
+            self.restore_from_tray()
+            if self.tabs.isEnabled():
+                self.tabs.setCurrentIndex(1)
+                if q:
+                    QTimer.singleShot(50, lambda: self.tab_store.search_for(q))
+            else:
+                self._initial_search_query = q
 
     def handle_external_deb_request(self, deb_path: str):
         self.showNormal()
@@ -569,6 +579,13 @@ class MainWindow(QMainWindow):
             deb_path = self._initial_deb_path
             self._initial_deb_path = None
             QTimer.singleShot(100, lambda: self.open_deb_installer(deb_path))
+            return
+
+        if self._initial_search_query:
+            q = self._initial_search_query
+            self._initial_search_query = None
+            self.tabs.setCurrentIndex(1)
+            QTimer.singleShot(100, lambda: self.tab_store.search_for(q))
             return
 
         if not self._start_in_tray:

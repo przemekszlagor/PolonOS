@@ -188,13 +188,17 @@ class TabUpdates(QWidget):
         )
 
         self._had_self_update = False
+        self._had_opiekun_update = False
         self_update_url = ""
+        opiekun_update_url = ""
         if self.update_data and isinstance(self.update_data.get("packages"), list):
             for pkg in self.update_data["packages"]:
-                if pkg.get("self_update_url"):
+                if pkg.get("self_update_url") and not self_update_url:
                     self_update_url = pkg["self_update_url"]
                     self._had_self_update = True
-                    break
+                if pkg.get("opiekun_update_url") and not opiekun_update_url:
+                    opiekun_update_url = pkg["opiekun_update_url"]
+                    self._had_opiekun_update = True
 
         self.process = QProcess(self)
         self.process.readyReadStandardOutput.connect(self.on_stdout)
@@ -212,9 +216,21 @@ class TabUpdates(QWidget):
                 "fi; "
             )
 
+        opiekun_update_step = ""
+        if opiekun_update_url:
+            opiekun_update_step = (
+                "echo '[PolonOS] Pobieranie nowej wersji PolonOS Opiekun z repozytorium GitHub...'; "
+                f"if (wget -q -O /tmp/polonos-opiekun-update.deb '{opiekun_update_url}' 2>/dev/null || curl -fsSL -o /tmp/polonos-opiekun-update.deb '{opiekun_update_url}' 2>/dev/null) "
+                "&& [ -s /tmp/polonos-opiekun-update.deb ]; then "
+                "  dpkg -i --force-overwrite /tmp/polonos-opiekun-update.deb || apt-get install -f -y; "
+                "  rm -f /tmp/polonos-opiekun-update.deb; "
+                "fi; "
+            )
+
         update_script = (
             "export DEBIAN_FRONTEND=noninteractive; "
-            + self_update_step +
+            + self_update_step
+            + opiekun_update_step +
             "if [ -f /etc/kernel/postinst.d/dkms ]; then "
             "  printf '#!/bin/sh\\ninst_kern=$1\\nif [ -x /usr/lib/dkms/dkms_autoinstaller ]; then\\n  /usr/lib/dkms/dkms_autoinstaller start \"$inst_kern\" || echo \"[PolonOS] Ostrzeżenie: Kompilacja modułu DKMS dla jądra $inst_kern nie powiodła się. Kontynuowanie generowania initramfs...\"\\nfi\\nexit 0\\n' > /etc/kernel/postinst.d/dkms; "
             "  chmod 755 /etc/kernel/postinst.d/dkms; "

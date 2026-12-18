@@ -7,7 +7,7 @@ echo "=== Rozpoczynanie budowania pakietu .deb dla PolonOS Aplikacje ==="
 # 1. Definiowanie katalogów
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BUILD_DIR="$SCRIPT_DIR/build_deb_workspace"
-APP_VERSION="1.4.3"
+APP_VERSION="1.4.4"
 PKG_DIR="$BUILD_DIR/polonos-aplikacje_${APP_VERSION}_amd64"
 
 # Czyszczenie poprzednich buildów
@@ -22,6 +22,57 @@ mkdir -p "$PKG_DIR/usr/share/pixmaps"
 mkdir -p "$PKG_DIR/opt/polonos-aplikacje/src/ui"
 mkdir -p "$PKG_DIR/opt/polonos-aplikacje/src/backend"
 mkdir -p "$PKG_DIR/opt/polonos-aplikacje/src/assets"
+
+mkdir -p "$PKG_DIR/opt/polonos-aplikacje/src/assets/fastfetch"
+mkdir -p "$PKG_DIR/etc/skel/.config/fastfetch"
+
+# Fastfetch logo i konfiguracja PolonOS
+FASTFETCH_SRC="$(dirname "$SCRIPT_DIR")/fastfetch"
+if [ -d "$FASTFETCH_SRC" ]; then
+    cp -f "$FASTFETCH_SRC/config.jsonc" "$PKG_DIR/etc/skel/.config/fastfetch/" 2>/dev/null || true
+    cp -f "$FASTFETCH_SRC/polonos-logo.png" "$PKG_DIR/etc/skel/.config/fastfetch/" 2>/dev/null || true
+    cp -f "$FASTFETCH_SRC/config.jsonc" "$PKG_DIR/opt/polonos-aplikacje/src/assets/fastfetch/" 2>/dev/null || true
+    cp -f "$FASTFETCH_SRC/polonos-logo.png" "$PKG_DIR/opt/polonos-aplikacje/src/assets/fastfetch/" 2>/dev/null || true
+fi
+
+# Wrapper zastępujący pozostałości po KDE Plasma Discover w menu Start
+cat << 'DISCOVER_WRAP_EOF' > "$PKG_DIR/usr/bin/plasma-discover"
+#!/bin/sh
+QUERY=""
+for arg in "$@"; do
+    case "$arg" in
+        -*) ;;
+        appstream://*)
+            QUERY="${arg#appstream://}"
+            QUERY="${QUERY%.desktop}"
+            QUERY="${QUERY##*.}"
+            ;;
+        *.desktop)
+            QUERY="${arg%.desktop}"
+            QUERY="${QUERY##*.}"
+            ;;
+        *)
+            QUERY="$arg"
+            ;;
+    esac
+done
+if [ -n "$QUERY" ]; then
+    exec /usr/bin/polonos-aplikacje --search "$QUERY"
+else
+    exec /usr/bin/polonos-aplikacje
+fi
+DISCOVER_WRAP_EOF
+chmod 755 "$PKG_DIR/usr/bin/plasma-discover"
+
+cat << 'DISCOVER_DESK_EOF' > "$PKG_DIR/usr/share/applications/org.kde.discover.desktop"
+[Desktop Entry]
+Name=PolonOS Aplikacje (Discover Redirect)
+Exec=/usr/bin/plasma-discover %U
+Icon=polonos-aplikacje
+Type=Application
+NoDisplay=true
+DISCOVER_DESK_EOF
+chmod 644 "$PKG_DIR/usr/share/applications/org.kde.discover.desktop"
 
 # 3. Kopiowanie kodu źródłowego
 echo "Kopiowanie plików źródłowych..."
@@ -357,6 +408,30 @@ GRUB_EOF
             echo "GRUB_DISABLE_OS_PROBER=false" >> /etc/default/grub
         fi
     fi
+fi
+
+# Wdrożenie konfiguracji fastfetch (logo PolonOS) dla istniejących użytkowników
+if [ -d /etc/skel/.config/fastfetch ]; then
+    for uh in /home/*; do
+        [ -d "$uh" ] || continue
+        uname=$(basename "$uh")
+        id "$uname" >/dev/null 2>&1 || continue
+        mkdir -p "$uh/.config/fastfetch"
+        cp -f /etc/skel/.config/fastfetch/* "$uh/.config/fastfetch/" 2>/dev/null || true
+        chown -R "$uname:$uname" "$uh/.config/fastfetch" 2>/dev/null || true
+    done
+fi
+
+# Usunięcie pozostałości po KDE Discover z dolnego panelu Plasmy
+for rc in /etc/skel/.config/plasma-org.kde.plasma.desktop-appletsrc /home/*/.config/plasma-org.kde.plasma.desktop-appletsrc; do
+    [ -f "$rc" ] || continue
+    sed -i 's/applications:org\.kde\.discover\.desktop/applications:polonos-aplikacje.desktop/g' "$rc" 2>/dev/null || true
+    sed -i 's/org\.kde\.discover\.desktop/polonos-aplikacje.desktop/g' "$rc" 2>/dev/null || true
+done
+
+LAYOUT_JS="/usr/share/plasma/layout-templates/org.kde.plasma.desktop.defaultPanel/contents/layout.js"
+if [ -f "$LAYOUT_JS" ] && ! grep -q "polonos-aplikacje.desktop" "$LAYOUT_JS" 2>/dev/null; then
+    sed -i 's|panel\.addWidget("org\.kde\.plasma\.icontasks")|var iconTasks = panel.addWidget("org.kde.plasma.icontasks")\niconTasks.currentConfigGroup = ["General"]\niconTasks.writeConfig("launchers", ["preferred://browser","applications:polonos-aplikacje.desktop","applications:org.kde.dolphin.desktop","applications:systemsettings.desktop"].join(","))|g' "$LAYOUT_JS" 2>/dev/null || true
 fi
 
 if command -v update-desktop-database >/dev/null 2>&1; then

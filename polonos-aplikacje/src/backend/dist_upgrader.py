@@ -5,7 +5,7 @@ import subprocess
 
 class DistUpgrader:
 
-    APP_VERSION = "1.4.3"
+    APP_VERSION = "1.4.4"
 
     ONLINE_RELEASE_URLS = [
         "https://raw.githubusercontent.com/przemekszlagor/PolonOS/main/polonos-release.json",
@@ -19,6 +19,11 @@ class DistUpgrader:
     ]
 
     DEFAULT_SELF_DEB_URL = "https://raw.githubusercontent.com/przemekszlagor/PolonOS/main/polonos-aplikacje/polonos-aplikacje.deb"
+
+    ONLINE_OPIEKUN_UPDATE_URLS = [
+        "https://raw.githubusercontent.com/przemekszlagor/PolonOS/main/polonos-opiekun/version.json",
+    ]
+    DEFAULT_OPIEKUN_DEB_URL = "https://raw.githubusercontent.com/przemekszlagor/PolonOS/main/polonos-opiekun/polonos-opiekun.deb"
 
     POLONOS_MARKERS = (
         "/usr/bin/polonos-welcome",
@@ -141,6 +146,42 @@ class DistUpgrader:
             "deb_url": self.DEFAULT_SELF_DEB_URL,
             "size_bytes": 0
         }
+
+    def check_opiekun_update(self) -> dict:
+        local_ver = ""
+        try:
+            res = subprocess.run(
+                ["dpkg-query", "-W", "-f=${Version}", "polonos-opiekun"],
+                capture_output=True, text=True, timeout=3
+            )
+            if res.returncode == 0 and res.stdout.strip():
+                local_ver = res.stdout.strip()
+        except Exception:
+            pass
+        if not local_ver:
+            return {"update_available": False}
+
+        for url in self.ONLINE_OPIEKUN_UPDATE_URLS:
+            try:
+                req = urllib.request.Request(url, headers={'User-Agent': f'PolonOS-Aplikacje/{self.APP_VERSION}'})
+                with urllib.request.urlopen(req, timeout=4) as resp:
+                    data = json.loads(resp.read().decode('utf-8'))
+                    online_ver = str(data.get("version") or "").strip()
+                    if not online_ver:
+                        continue
+                    deb_url = str(data.get("deb_url") or self.DEFAULT_OPIEKUN_DEB_URL).strip()
+                    size_bytes = int(data.get("size_bytes", 720000) or 720000)
+                    has_update = self._is_newer_version(online_ver, local_ver)
+                    return {
+                        "update_available": has_update,
+                        "current_ver": local_ver,
+                        "new_ver": online_ver,
+                        "deb_url": deb_url,
+                        "size_bytes": size_bytes
+                    }
+            except Exception:
+                continue
+        return {"update_available": False}
 
     def check_for_upgrades(self):
         for url in self.ONLINE_RELEASE_URLS:

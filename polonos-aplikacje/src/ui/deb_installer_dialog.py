@@ -129,7 +129,7 @@ class SettingsDialog(QDialog):
         self.on_deb_open_requested = on_deb_open_requested
         self.setWindowTitle("Ustawienia — PolonOS Aplikacje")
         self.setWindowIcon(get_logo_icon())
-        self.setFixedSize(560, 410 if not is_first_run else 440)
+        self.setFixedSize(560, 510 if not is_first_run else 540)
         self.setModal(True)
         self.init_ui()
 
@@ -216,6 +216,31 @@ class SettingsDialog(QDialog):
 
         layout.addWidget(deb_card)
 
+        fp_card = QFrame()
+        fp_card.setObjectName("card_frame")
+        fp_layout = QVBoxLayout(fp_card)
+        fp_layout.setContentsMargins(16, 14, 16, 14)
+        fp_layout.setSpacing(6)
+
+        lbl_fp_h = QLabel("Repozytorium Flathub (Flatpak)")
+        lbl_fp_h.setStyleSheet("color: #ffffff; font-weight: bold; font-size: 13px;")
+        lbl_fp_desc = QLabel(
+            "Wyszukiwarka w sklepie może przeszukiwać zarówno pakiety systemowe Debian (APT), "
+            "jak i aplikacje Flatpak z repozytorium Flathub."
+        )
+        lbl_fp_desc.setWordWrap(True)
+        lbl_fp_desc.setStyleSheet("color: #d4d4d8; font-size: 12px;")
+
+        self.chk_flathub_search = QCheckBox("Przeszukuj również repozytorium Flathub (Flatpak)")
+        self.chk_flathub_search.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.chk_flathub_search.setStyleSheet("color: #ffffff; font-weight: bold; font-size: 13px; margin-top: 2px;")
+        self.chk_flathub_search.setChecked(bool(settings.get("flathub_search_enabled", True)))
+
+        fp_layout.addWidget(lbl_fp_h)
+        fp_layout.addWidget(lbl_fp_desc)
+        fp_layout.addWidget(self.chk_flathub_search)
+        layout.addWidget(fp_card)
+
         layout.addStretch()
 
         footer = QHBoxLayout()
@@ -260,10 +285,12 @@ class SettingsDialog(QDialog):
 
     def save_and_close(self):
         assoc = self.chk_deb_assoc.isChecked()
+        fp_search = self.chk_flathub_search.isChecked()
         set_deb_association(assoc)
         save_app_settings({
             "first_run_completed": True,
-            "associate_deb_files": assoc
+            "associate_deb_files": assoc,
+            "flathub_search_enabled": fp_search
         })
         self.accept()
 

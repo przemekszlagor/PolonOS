@@ -89,7 +89,7 @@ class MainWindow(QMainWindow):
 
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("PolonOS Opiekun 1.0 – Kontrola Rodzicielska")
+        self.setWindowTitle("PolonOS Opiekun – Kontrola Rodzicielska")
         self.resize(1200, 800)
         self.setMinimumSize(1000, 650)
         self.setWindowIcon(get_logo_icon())
@@ -170,7 +170,7 @@ class MainWindow(QMainWindow):
 
         title_col = QVBoxLayout()
         title_col.setSpacing(2)
-        lbl_t = QLabel("PolonOS Opiekun 1.0")
+        lbl_t = QLabel("PolonOS Opiekun")
         lbl_t.setStyleSheet("font-size: 18px; font-weight: bold; color: #ffffff;")
         self.lbl_child_topbar_sub = QLabel("System kontroli rodzicielskiej PolonOS")
         self.lbl_child_topbar_sub.setStyleSheet("font-size: 12px; color: #a1a1aa;")
@@ -399,7 +399,7 @@ class MainWindow(QMainWindow):
         brand_text_layout.setSpacing(2)
         lbl_app_name = QLabel("PolonOS Opiekun")
         lbl_app_name.setStyleSheet("font-size: 17px; font-weight: bold; color: #ffffff;")
-        lbl_app_sub = QLabel("Panel Rodzica 1.0")
+        lbl_app_sub = QLabel("Panel Rodzica")
         lbl_app_sub.setStyleSheet("font-size: 11px; color: #c22e45; font-weight: 600;")
         brand_text_layout.addWidget(lbl_app_name)
         brand_text_layout.addWidget(lbl_app_sub)
@@ -2515,7 +2515,7 @@ class MainWindow(QMainWindow):
                 "th { background-color: #f4f4f5; color: #18181b; font-weight: bold; text-align: left; padding: 6px; border: 1px solid #d4d4d8; font-size: 9pt; }",
                 "td { padding: 6px; border: 1px solid #e4e4e7; font-size: 9pt; word-wrap: break-word; }",
                 "</style></head><body>",
-                f"<h1>PolonOS Opiekun 1.0 – Raport historii aktywności</h1>",
+                f"<h1>PolonOS Opiekun – Raport historii aktywności</h1>",
                 f"<p class='meta'>Konto dziecka: <b>{html.escape(fname)} ({html.escape(self.selected_username)})</b> &nbsp;|&nbsp; "
                 f"Dzień aktywności: <b>{html.escape(day_str)}</b> &nbsp;|&nbsp; "
                 f"Wygenerowano: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}</p>",

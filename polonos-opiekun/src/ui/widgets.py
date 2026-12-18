@@ -4,6 +4,7 @@ Includes ToggleSwitch (matching PolonOS Kalendarz), UserAccountCard,
 DesktopAppPickerDialog, CreateChildAccountDialog, and AboutDialog.
 """
 import os
+import subprocess
 import qt_compat  # noqa: F401
 from PySide6.QtWidgets import (
     QWidget, QFrame, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
@@ -423,6 +424,19 @@ class AboutDialog(QDialog):
     'O programie' dialog for PolonOS Opiekun.
     """
 
+    @staticmethod
+    def _get_installed_version() -> str:
+        try:
+            res = subprocess.run(
+                ["dpkg-query", "-W", "-f=${Version}", "polonos-opiekun"],
+                capture_output=True, text=True, timeout=3
+            )
+            if res.returncode == 0 and res.stdout.strip():
+                return res.stdout.strip()
+        except Exception:
+            pass
+        return "1.4.1"
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle("O programie PolonOS Opiekun")
@@ -446,7 +460,7 @@ class AboutDialog(QDialog):
         lbl_title.setStyleSheet("font-size: 22px; font-weight: bold; color: #ffffff;")
         layout.addWidget(lbl_title)
 
-        lbl_ver = QLabel("Wersja 1.0")
+        lbl_ver = QLabel(f"Wersja {self._get_installed_version()}")
         lbl_ver.setAlignment(Qt.AlignmentFlag.AlignCenter)
         lbl_ver.setStyleSheet("font-size: 13px; color: #c22e45; font-weight: bold;")
         layout.addWidget(lbl_ver)

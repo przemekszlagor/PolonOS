@@ -4,10 +4,30 @@ from PyQt6.QtWidgets import (
     QFrame, QLineEdit, QTableWidget, QTableWidgetItem, QHeaderView,
     QDialog, QPlainTextEdit, QButtonGroup, QCheckBox, QSplitter
 )
-from PyQt6.QtCore import Qt, QProcess, QSize
+from PyQt6.QtCore import Qt, QProcess, QSize, QThread, pyqtSignal, QTimer
 from PyQt6.QtGui import QFont, QIcon, QColor
 from ui.assets_helper import get_logo_pixmap
 from ui.styles import get_status_color
+from ui.deb_installer_dialog import load_app_settings
+
+class SearchWorker(QThread):
+    results_ready = pyqtSignal(int, list)
+
+    def __init__(self, apt_manager, req_id, query, include_apt=True, include_flatpak=True):
+        super().__init__()
+        self.apt_manager = apt_manager
+        self.req_id = req_id
+        self.query = query
+        self.include_apt = include_apt
+        self.include_flatpak = include_flatpak
+
+    def run(self):
+        results = []
+        if self.include_apt:
+            results.extend(self.apt_manager.search_apt_packages(self.query, limit=100))
+        if self.include_flatpak:
+            results.extend(self.apt_manager.search_flatpak_packages(self.query, limit=60))
+        self.results_ready.emit(self.req_id, results)
 
 class AppDetailDialog(QDialog):
     def __init__(self, app_data, apt_manager, parent=None):
@@ -124,10 +144,23 @@ class AppDetailDialog(QDialog):
                 f"flatpak install -y --system --noninteractive flathub {pkg}"
             )
         else:
-            shell_cmd = (
-                "export DEBIAN_FRONTEND=noninteractive; "
-                f"apt-get install -y {pkg} || (apt-get update -q && apt-get install -y {pkg})"
-            )
+            fp_fb = self.apt_manager.get_flatpak_fallback(pkg) if self.apt_manager else None
+            if fp_fb:
+                shell_cmd = (
+                    "export DEBIAN_FRONTEND=noninteractive; "
+                    f"if apt-get install -y {pkg} || (apt-get update -q && apt-get install -y {pkg}); then true; "
+                    f"elif ! LC_ALL=C apt-cache policy {pkg} 2>/dev/null | grep -qE 'Candidate: [0-9]'; then "
+                    f"  echo '[PolonOS] Pakiet APT {pkg} niedostępny w repozytorium — instalowanie wersji Flatpak ({fp_fb})...'; "
+                    "  if ! command -v flatpak >/dev/null 2>&1; then apt-get install -y flatpak; fi; "
+                    "  flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo; "
+                    f"  flatpak install -y --system --noninteractive flathub {fp_fb}; "
+                    "else exit 100; fi"
+                )
+            else:
+                shell_cmd = (
+                    "export DEBIAN_FRONTEND=noninteractive; "
+                    f"apt-get install -y {pkg} || (apt-get update -q && apt-get install -y {pkg})"
+                )
         self.run_apt_cmd(["sh", "-c", shell_cmd], "Instalowanie")
 
     def uninstall_app(self):
@@ -184,6 +217,8 @@ class AppDetailDialog(QDialog):
             self.btn_close.style().polish(self.btn_close)
         else:
             self.console.appendPlainText(f"\n[PolonOS] Wystąpił błąd (kod {exit_code}).")
+            if exit_code == 100:
+                self.console.appendPlainText("[PolonOS] Wskazówka: Jeśli wystąpił konflikt wersji pakietów, wykonaj najpierw pełną aktualizację systemu w zakładce „Aktualizacje” i spróbuj ponownie.")
             self.btn_action.setEnabled(True)
 
 class BatchOperationDialog(QDialog):
@@ -327,6 +362,8 @@ class BatchOperationDialog(QDialog):
             self.btn_close.style().polish(self.btn_close)
         else:
             self.console.appendPlainText(f"\n[PolonOS] Wystąpił błąd podczas operacji (kod {exit_code}).")
+            if exit_code == 100:
+                self.console.appendPlainText("[PolonOS] Wskazówka: Jeśli wystąpił konflikt wersji pakietów, wykonaj najpierw pełną aktualizację systemu w zakładce „Aktualizacje” i spróbuj ponownie.")
             self.lbl_status.setText("Wystąpił błąd podczas instalacji/usuwania.")
             self.lbl_status.setStyleSheet(f"color: {get_status_color('error')}; font-weight: bold;")
             self.btn_action.setEnabled(True)
@@ -344,6 +381,12 @@ class TabStore(QWidget):
         self.current_items = []
         self.selected_category = "Wszystkie"
         self.checked_packages = set()
+        self._search_req_id = 0
+        self._search_worker = None
+        self._search_timer = QTimer(self)
+        self._search_timer.setSingleShot(True)
+        self._search_timer.setInterval(350)
+        self._search_timer.timeout.connect(self._trigger_remote_search)
         self.init_ui()
 
     def init_ui(self):
@@ -355,11 +398,11 @@ class TabStore(QWidget):
         top_bar.setSpacing(10)
 
         self.search_edit = QLineEdit()
-        self.search_edit.setPlaceholderText("Szukaj programu lub pakietu APT (np. vlc, gimp, htop, libreoffice)...")
+        self.search_edit.setPlaceholderText("Szukaj programu lub pakietu APT/Flatpak (np. vlc, gimp, discord)...")
         self.search_edit.textChanged.connect(self.on_search_changed)
-        self.search_edit.returnPressed.connect(self.filter_apps)
+        self.search_edit.returnPressed.connect(self._trigger_remote_search)
 
-        self.chk_all_apt = QCheckBox("Przeszukuj wszystkie pakiety repozytorium APT")
+        self.chk_all_apt = QCheckBox("Przeszukuj repozytoria APT i Flathub")
         self.chk_all_apt.setStyleSheet("font-size: 12px;")
         self.chk_all_apt.setChecked(True)
         self.chk_all_apt.toggled.connect(self.filter_apps)
@@ -526,15 +569,19 @@ class TabStore(QWidget):
         self.filter_apps()
 
     def on_search_changed(self, text):
-        if len(text.strip()) == 0 or len(text.strip()) >= 2:
-            self.filter_apps()
+        self._search_timer.stop()
+        self._search_req_id += 1
+        self.filter_apps(schedule_remote=True)
 
-    def filter_apps(self):
-        query = self.search_edit.text().strip().lower()
-        search_all_apt = self.chk_all_apt.isChecked()
+    def search_for(self, query):
+        if not query:
+            return
+        self.selected_category = "Wszystkie"
+        self.search_edit.setText(str(query).strip())
+        self._trigger_remote_search()
 
+    def _get_local_filtered(self, query):
         filtered = []
-
         for app in self.catalog:
             match_cat = (self.selected_category == "Wszystkie") or (app.get('category', '').lower() == self.selected_category.lower())
             match_query = not query or (
@@ -545,15 +592,45 @@ class TabStore(QWidget):
             )
             if match_cat and match_query:
                 filtered.append(app)
+        return filtered
 
-        if search_all_apt and query and len(query) >= 2:
-            apt_results = self.apt_manager.search_apt_packages(query, limit=100)
-            existing_pkgs = {a['package'] for a in filtered}
-            for res in apt_results:
-                if res['package'] not in existing_pkgs:
-                    if self.selected_category == "Wszystkie" or res.get('category', '').lower() == self.selected_category.lower():
-                        filtered.append(res)
+    def filter_apps(self, schedule_remote=False):
+        query = self.search_edit.text().strip().lower()
+        filtered = self._get_local_filtered(query)
+        self.current_items = filtered
+        self.populate_table(filtered)
 
+        if self.chk_all_apt.isChecked() and query and len(query) >= 2:
+            if schedule_remote:
+                self._search_timer.start()
+            else:
+                self._trigger_remote_search()
+
+    def _trigger_remote_search(self):
+        self._search_timer.stop()
+        query = self.search_edit.text().strip().lower()
+        if not self.chk_all_apt.isChecked() or len(query) < 2:
+            return
+        self._search_req_id += 1
+        req_id = self._search_req_id
+        self.lbl_count.setText(f"Programów w liście: {len(self.current_items)} (szukanie w APT/Flathub...)")
+        fp_enabled = bool(load_app_settings().get("flathub_search_enabled", True))
+        worker = SearchWorker(self.apt_manager, req_id, query, include_apt=True, include_flatpak=fp_enabled)
+        worker.results_ready.connect(self._on_remote_results)
+        self._search_worker = worker
+        worker.start()
+
+    def _on_remote_results(self, req_id, remote_results):
+        if req_id != self._search_req_id:
+            return
+        query = self.search_edit.text().strip().lower()
+        filtered = self._get_local_filtered(query)
+        existing_pkgs = {a['package'] for a in filtered}
+        for res in remote_results:
+            if res['package'] not in existing_pkgs:
+                if self.selected_category == "Wszystkie" or res.get('category', '').lower() == self.selected_category.lower():
+                    filtered.append(res)
+                    existing_pkgs.add(res['package'])
         self.current_items = filtered
         self.populate_table(filtered)
 

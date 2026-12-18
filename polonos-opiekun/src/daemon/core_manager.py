@@ -97,6 +97,8 @@ class OpiekunCoreManager:
         self._last_logout_attempt = {}     # username -> timestamp (cooldown to prevent overlapping logouts)
         self._user_online_since = {}       # username -> timestamp when session first became active
         self._last_lockscreen_spawn = {}   # username -> timestamp
+        self._quota_base_used = {}         # uid -> used_bytes snapshot when nft quota was created
+        self._quota_limit_bytes = {}       # uid -> limit_bytes configured in nft quota
         self._flush_all_firewall_blocks()
 
     def _flush_all_firewall_blocks(self):
@@ -112,6 +114,8 @@ class OpiekunCoreManager:
                 subprocess.run([nft_bin, "delete", "table", "inet", "polonos_opiekun"], capture_output=True, timeout=2)
             except Exception:
                 pass
+        self._quota_base_used.clear()
+        self._quota_limit_bytes.clear()
         try:
             for p in pwd.getpwall():
                 if 1000 <= p.pw_uid < 60000:
@@ -882,6 +886,115 @@ class OpiekunCoreManager:
                 pass
         return total
 
+    @staticmethod
+    def _get_nft_bin():
+        return "/usr/sbin/nft" if os.path.exists("/usr/sbin/nft") else shutil.which("nft")
+
+    def _sync_user_data_quota(self, uid: int, limit_bytes: int, used_bytes: int, active: bool):
+        """
+        Enforces exact kernel-level byte quota for `uid` (both download & upload via ct mark)
+        using nftables so downloads halt immediately at the configured MB limit without polling overshoot.
+        """
+        if os.geteuid() != 0 or uid < 1000:
+            return
+        nft_bin = self._get_nft_bin()
+        if not nft_bin:
+            return
+
+        quota_name = f"user_quota_{uid}"
+        out_chain = f"quota_out_{uid}"
+        in_chain = f"quota_in_{uid}"
+
+        if not active:
+            for ch in (out_chain, in_chain):
+                try:
+                    subprocess.run([nft_bin, "flush", "chain", "inet", "polonos_opiekun", ch], capture_output=True, timeout=2)
+                    subprocess.run([nft_bin, "delete", "chain", "inet", "polonos_opiekun", ch], capture_output=True, timeout=2)
+                except Exception:
+                    pass
+            try:
+                subprocess.run([nft_bin, "delete", "quota", "inet", "polonos_opiekun", quota_name], capture_output=True, timeout=2)
+            except Exception:
+                pass
+            self._quota_base_used.pop(uid, None)
+            self._quota_limit_bytes.pop(uid, None)
+            return
+
+        # Skip recreation if already configured for this exact limit
+        if uid in self._quota_limit_bytes and self._quota_limit_bytes[uid] == limit_bytes:
+            return
+
+        rem_bytes = max(1, int(limit_bytes) - int(used_bytes))
+        try:
+            subprocess.run([nft_bin, "add", "table", "inet", "polonos_opiekun"], capture_output=True, timeout=2)
+            for ch in (out_chain, in_chain):
+                subprocess.run([nft_bin, "flush", "chain", "inet", "polonos_opiekun", ch], capture_output=True, timeout=2)
+                subprocess.run([nft_bin, "delete", "chain", "inet", "polonos_opiekun", ch], capture_output=True, timeout=2)
+            subprocess.run([nft_bin, "delete", "quota", "inet", "polonos_opiekun", quota_name], capture_output=True, timeout=2)
+
+            res_q = subprocess.run(
+                [nft_bin, "add", "quota", "inet", "polonos_opiekun", quota_name,
+                 "{", "over", str(rem_bytes), "bytes", "}"],
+                capture_output=True, timeout=2
+            )
+            if res_q.returncode != 0:
+                return
+
+            subprocess.run(
+                [nft_bin, "add", "chain", "inet", "polonos_opiekun", out_chain,
+                 "{ type filter hook output priority -150; policy accept; }"],
+                capture_output=True, timeout=2
+            )
+            subprocess.run(
+                [nft_bin, "add", "chain", "inet", "polonos_opiekun", in_chain,
+                 "{ type filter hook input priority -150; policy accept; }"],
+                capture_output=True, timeout=2
+            )
+            subprocess.run(
+                [nft_bin, "add", "rule", "inet", "polonos_opiekun", out_chain,
+                 "meta", "skuid", str(uid), "oifname", "!=", "lo", "ct", "mark", "set", str(uid)],
+                capture_output=True, timeout=2
+            )
+            subprocess.run(
+                [nft_bin, "add", "rule", "inet", "polonos_opiekun", out_chain,
+                 "ct", "mark", str(uid), "quota", "name", quota_name, "drop"],
+                capture_output=True, timeout=2
+            )
+            subprocess.run(
+                [nft_bin, "add", "rule", "inet", "polonos_opiekun", in_chain,
+                 "ct", "mark", str(uid), "quota", "name", quota_name, "drop"],
+                capture_output=True, timeout=2
+            )
+
+            self._quota_base_used[uid] = int(used_bytes)
+            self._quota_limit_bytes[uid] = int(limit_bytes)
+        except Exception:
+            pass
+
+    def _read_user_quota_used(self, uid: int):
+        """
+        Reads exact kernel-counted bytes from nftables quota for `uid`, or returns None if unavailable.
+        """
+        if os.geteuid() != 0 or uid not in self._quota_base_used:
+            return None
+        nft_bin = self._get_nft_bin()
+        if not nft_bin:
+            return None
+        try:
+            res = subprocess.run(
+                [nft_bin, "-j", "list", "quota", "inet", "polonos_opiekun", f"user_quota_{uid}"],
+                capture_output=True, text=True, timeout=2
+            )
+            if res.returncode == 0 and res.stdout:
+                data = json.loads(res.stdout)
+                for item in data.get("nftables", []):
+                    q = item.get("quota")
+                    if isinstance(q, dict) and "used" in q:
+                        return self._quota_base_used[uid] + int(q["used"])
+        except Exception:
+            pass
+        return None
+
     def set_user_internet_blocked(self, uid: int, should_block: bool):
         """
         Blocks or unblocks all non-loopback network traffic (and DNS port 53) for `uid`
@@ -1014,14 +1127,27 @@ class OpiekunCoreManager:
 
             # Update per-user internet data transfer (Download + Upload bytes) and enforce MB limit
             if uid >= 1000:
-                if is_online and not u_state.get("data_blocked", False) and sys_net_delta > 0:
-                    u_state["used_data_bytes"] = int(u_state.get("used_data_bytes", 0)) + sys_net_delta
-                    state_dirty = True
-
                 data_lim_on = bool(u_cfg.get("data_limit_enabled", False))
                 limit_mb = max(1, int(u_cfg.get("daily_data_limit_mb", 1024)))
                 limit_bytes = limit_mb * 1024 * 1024
                 used_b = int(u_state.get("used_data_bytes", 0))
+
+                if data_lim_on and is_online and not u_state.get("data_blocked", False) and used_b < limit_bytes:
+                    self._sync_user_data_quota(uid, limit_bytes, used_b, True)
+                elif not data_lim_on or not is_online:
+                    self._sync_user_data_quota(uid, 0, 0, False)
+
+                if is_online and not u_state.get("data_blocked", False):
+                    nft_used = self._read_user_quota_used(uid) if data_lim_on else None
+                    if nft_used is not None:
+                        if nft_used > used_b:
+                            u_state["used_data_bytes"] = nft_used
+                            used_b = nft_used
+                            state_dirty = True
+                    elif sys_net_delta > 0:
+                        u_state["used_data_bytes"] = used_b + sys_net_delta
+                        used_b = u_state["used_data_bytes"]
+                        state_dirty = True
 
                 if data_lim_on:
                     data_warns = u_state.setdefault("data_warnings_sent", [])
@@ -1208,6 +1334,11 @@ class OpiekunCoreManager:
             lim_b = max(1, int(merged.get("daily_data_limit_mb", 1024))) * 1024 * 1024
             should_blk = bool(merged.get("enabled", False)) and bool(merged.get("data_limit_enabled", False)) and (used_b >= lim_b)
             self.set_user_internet_blocked(pw.pw_uid, should_blk)
+            self._quota_limit_bytes.pop(pw.pw_uid, None)
+            if bool(merged.get("enabled", False)) and bool(merged.get("data_limit_enabled", False)) and not should_blk:
+                self._sync_user_data_quota(pw.pw_uid, lim_b, used_b, True)
+            else:
+                self._sync_user_data_quota(pw.pw_uid, 0, 0, False)
             u_state["data_blocked"] = should_blk
             self.save_state()
         except Exception:
@@ -1252,6 +1383,7 @@ class OpiekunCoreManager:
         try:
             pw = pwd.getpwnam(username)
             self.set_user_internet_blocked(pw.pw_uid, False)
+            self._sync_user_data_quota(pw.pw_uid, 0, 0, False)
             self._last_iptables_counters[pw.pw_uid] = self._read_uid_iptables_bytes(pw.pw_uid)
         except Exception:
             pass

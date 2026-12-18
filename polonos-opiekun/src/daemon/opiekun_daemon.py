@@ -299,8 +299,8 @@ def main():
             print(f"[PolonOS Opiekun Daemon] Błąd w pętli monitorującej: {e}")
         return True  # Continue timer
 
-    # Run monitoring step every 4 seconds
-    GLib.timeout_add_seconds(4, periodic_tick)
+    # Run monitoring step every 2 seconds
+    GLib.timeout_add_seconds(2, periodic_tick)
 
     def handle_sigterm(signum, frame):
         core.add_log("Zatrzymano usługę PolonOS Opiekun Daemon.", "INFO")

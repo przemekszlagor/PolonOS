@@ -1,0 +1,223 @@
+
+{
+    "$schema": "https://github.com/fastfetch-cli/fastfetch/raw/dev/doc/json_schema.json",
+    "logo": {
+      //  "type": "none",
+          "type": "auto",
+          "source":  "~/.config/fastfetch/polonos-logo.png",
+          "height": 15,
+          "padding": {
+             "top": 3,
+             "left": 2,
+             "right": 1,
+        }
+    },
+    "display": {
+        "color": {
+            "keys": "yellow"
+        },
+        "separator": "",
+        "constants": [
+            "──────────────────────────────────────────────────────",   // {$1} - horizontal line for borders
+            "\u001b[55D",                                               // {$2} - move cursor left 55 columns
+            "\u001b[55C",                                               // {$3} - move cursor right 55 columns
+            "\u001b[54C"                                                // {$4} - move cursor right 54 columns
+        ],
+        "brightColor": true
+    },
+    "modules": [
+        "break",
+
+        {
+            "type": "custom",
+            "key": " {#35}┌─────────────┬{$1}┐{#keys} \u001b[37D",
+            "format": ""
+        },
+        {
+            "type": "os",
+            "key": " {#35}│ OS          │{$4}│{#keys} {$2}"
+        },
+        {
+            "type": "kernel",
+            "key": " {#35}│ Kernel      │{$4}│{#keys} {$2}"
+        },
+        {
+            "type": "de",
+            "key": " {#35}│ Desktop     │{$4}│{#keys} {$2}"
+        },
+        {
+            "type": "wm",
+            "key": " {#35}│ Session     │{$4}│{#keys} {$2}"
+        },
+        {
+            "type": "packages",
+            "key": " {#35}│ Packages    │{$4}│{#keys} {$2}"
+        },
+        {
+            "type": "custom",
+            "key": " {#35}└─────────────┴{$1}┘{#keys} ",
+            "format": ""
+        },
+        {
+            "type": "custom",
+            "key": " {#34}┌─────────────┬{$1}┐{#keys} \u001b[37D",
+            "format": ""
+        },
+        {
+            "type": "host",
+            "key": " {#34}│ Machine     │{$4}│{#keys} {$2}"
+        },
+        {
+            "type": "display",
+            "key": " {#34}│ Monitor     │{$4}│{#keys} {$2}",
+        },
+        {
+            "type": "cpu",
+            "key": " {#34}│ CPU         │{$4}│{#keys} {$2}",
+            "format": "{name} @{freq-max}",
+            "showPeCoreCount": false
+        },
+        {
+            "type": "gpu",
+            "key": " {#34}│ GPU         │{$4}│{#keys} {$2}"
+        },
+        {
+            "type": "vulkan",
+            "key": " {#34}│ GFX         │{$4}│{#keys} {$2}",
+            "format": "{driver}"
+        },
+        {
+            "type": "custom",
+            "key": " {#34}└─────────────┴{$1}┘{#keys} "
+        },
+
+        // Hardware section with cyan color theme
+        {
+            "type": "custom",
+            "key": " {#35}┌─────────────┬{$1}┐{#keys} \u001b[37D",
+            "format": ""
+        },
+        {
+            "type": "memory",
+            "key": " {#35}│ RAM         │{$4}│{#keys} {$2}",
+            // "keyColor": "34",
+            "percent": {
+                "type": 3, // 3 = show number + bar + percentage
+                "green": 30, // <30% is green
+                "yellow": 70 // 30-70% is yellow, >70% is red
+            }
+        },
+        {
+            "type": "swap",
+            "key": " {#35}│ SWAP        │{$4}│{#keys} {$2}",
+            // "keyColor": "34",
+            "percent": {
+                "type": 3, // 3 = show number + bar + percentage
+                "green": 30, // <30% is green
+                "yellow": 70 // 30-70% is yellow, >70% is red
+            }
+        },
+        {
+            "type": "disk",
+            "key": " {#35}│ Disk        │{$4}│{#keys} {$2}",
+            // "keyColor": "34",
+            "percent": {
+                "type": 3, // 3 = show number + bar + percentage
+                "green": 30, // <30% is green
+                "yellow": 70 // 30-70% is yellow, >70% is red
+            },
+        },
+        {
+            "type": "custom",
+            "key": " {#35}└─────────────┴{$1}┘{#keys} ",
+            "format": ""
+        },
+        {
+            "type": "custom",
+            "key": " {#34}┌─────────────┬{$1}┐{#keys} \u001b[37D",
+            "format": ""
+        },
+        {
+            "type": "shell",
+            "key": " {#34}│ Shell       │{$4}│{#keys} {$2}"
+        },
+        {
+            "type": "terminal",
+            "key": " {#34}│ Terminal    │{$4}│{#keys} {$2}"
+        },
+        {
+            "type": "terminalfont",
+            "key": " {#34}│ Term Font   │{$4}│{#keys} {$2}"
+        },
+        {
+            "type": "custom",
+            "key": " {#34}└─────────────┴{$1}┘{#keys} ",
+            "format": ""
+        },
+        {
+            "type": "custom",
+            "key": " {#35}┌─────────────┬{$1}┐{#keys} \u001b[37D",
+            "format": ""
+        },
+        {
+            "type": "theme",
+            "key": " {#35}│ Style       │{$4}│{#keys} {$2}",
+            "format": "{theme2}"
+        },
+        {
+            "type": "wmtheme",
+            "key": " {#35}│ Decor       │{$4}│{#keys} {$2}"
+        },
+        {
+            "type": "icons",
+            "key": " {#35}│ Icons       │{$4}│{#keys} {$2}"
+         },
+        {
+            "type": "cursor",
+            "key": " {#35}│ Cursors     │{$4}│{#keys} {$2}"
+        },
+        {
+            "type": "font",
+            "key": " {#35}│ Sys Font    │{$4}│{#keys} {$2}",
+            "format": "{font2}"
+        },
+        {
+            "type": "custom",
+            "key": " {#35}└─────────────┴{$1}┘{#keys} ",
+            "format": ""
+        },
+        {
+            "type": "custom",
+            "key": " {#34}┌─────────────┬{$1}┐{#keys} \u001b[37D",
+            "format": "{#bright_blue}"
+        },
+        {
+            "type": "uptime",
+            "key": " {#34}│ Uptime      │{$4}│{#keys} {$2}"
+        },
+        {
+            "type": "users",
+            "myselfOnly": true,                               // Only show current user
+            "key": " {#34}│ Login       │{$4}│{#keys} {$2}"
+        },
+        {
+            "type": "disk",
+            "key": " {#34}│ OS Age      │{$4}│{#keys} {$2}",
+            "folders": "/",                                   // Check root filesystem
+            "format": "{create-time:10} [{days} days]"        // Show creation time and age in days
+        },
+        {
+            "type": "datetime",
+            "key": " {#34}│ Fetched     │{$4}│{#keys} {$2}",
+            "format": "{day-pretty}-{month-pretty}-{year} {hour-pretty}:{minute-pretty}:{second-pretty} {timezone-name}"
+        },
+        {
+            "type": "custom",
+            "key": " {#34}└─────────────┴{$1}┘{#keys} ",
+            "format": ""
+        },
+
+
+        "break",
+    ]
+}

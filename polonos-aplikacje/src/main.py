@@ -63,10 +63,19 @@ def _cleanup_legacy_instances():
     except Exception:
         pass
 
+def _extract_search_arg(argv):
+    for i, arg in enumerate(argv[1:], start=1):
+        if arg == "--search" and i + 1 < len(argv):
+            return argv[i + 1].strip()
+        if arg.startswith("--search="):
+            return arg.split("=", 1)[1].strip()
+    return None
+
 def main():
     start_in_tray = "--tray" in sys.argv
     deb_file_path = _extract_deb_arg(sys.argv)
-    if deb_file_path:
+    search_query = _extract_search_arg(sys.argv)
+    if deb_file_path or search_query:
         start_in_tray = False
 
     app = QApplication(sys.argv)
@@ -78,6 +87,8 @@ def main():
     socket_name = _get_ipc_socket_name()
     if deb_file_path:
         ipc_payload = {"action": "open_deb", "deb_path": deb_file_path}
+    elif search_query:
+        ipc_payload = {"action": "search", "query": search_query}
     elif start_in_tray:
         ipc_payload = {"action": "noop"}
     else:
@@ -92,7 +103,12 @@ def main():
     ipc_server = QLocalServer(app)
     ipc_server.listen(socket_name)
 
-    window = MainWindow(start_in_tray=start_in_tray, deb_file_path=deb_file_path, ipc_server=ipc_server)
+    window = MainWindow(
+        start_in_tray=start_in_tray,
+        deb_file_path=deb_file_path,
+        search_query=search_query,
+        ipc_server=ipc_server
+    )
     if not start_in_tray:
         window.show()
 

@@ -52,7 +52,7 @@ class SecondaryMonitorBlanker(QWidget):
         self.setStyleSheet("background-color: #09090b; color: #71717a;")
         lay = QVBoxLayout(self)
         lay.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        lbl = QLabel("🔒 PolonOS Opiekun 1.0 – Ekran zablokowany")
+        lbl = QLabel("🔒 PolonOS Opiekun – Ekran zablokowany")
         lbl.setStyleSheet("font-size: 22px; font-weight: bold; color: #a1a1aa;")
         lay.addWidget(lbl)
         if screen:
@@ -79,7 +79,7 @@ class LockScreenWindow(QWidget):
         self.client = OpiekunClient()
         self.secondary_windows = []
 
-        self.setWindowTitle("PolonOS Opiekun 1.0 – Blokada Ekranu")
+        self.setWindowTitle("PolonOS Opiekun – Blokada Ekranu")
         self.setWindowIcon(get_logo_icon())
         self.setWindowFlags(
             Qt.WindowType.Window
@@ -201,7 +201,7 @@ class LockScreenWindow(QWidget):
 
         brand_col = QVBoxLayout()
         brand_col.setSpacing(2)
-        lbl_brand = QLabel("PolonOS Opiekun 1.0 – Kontrola Rodzicielska")
+        lbl_brand = QLabel("PolonOS Opiekun – Kontrola Rodzicielska")
         lbl_brand.setStyleSheet("font-size: 18px; font-weight: bold; color: #ffffff; background: transparent;")
         self.lbl_user_badge = QLabel("Konto dziecka")
         self.lbl_user_badge.setStyleSheet("font-size: 13px; color: #a1a1aa; background: transparent;")

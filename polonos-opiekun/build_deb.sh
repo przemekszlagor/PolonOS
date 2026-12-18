@@ -7,11 +7,11 @@ echo "=== Rozpoczynanie budowania pakietu .deb dla PolonOS Opiekun 1.0 ==="
 # 1. Definiowanie katalogów
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BUILD_DIR="$SCRIPT_DIR/build_deb_workspace"
-PKG_DIR="$BUILD_DIR/polonos-opiekun_1.0_amd64"
+PKG_DIR="$BUILD_DIR/polonos-opiekun_1.4.1_amd64"
 
 # Czyszczenie poprzednich buildów
 rm -rf "$BUILD_DIR"
-rm -f "$SCRIPT_DIR/polonos-opiekun.deb" "$SCRIPT_DIR/polonos-opiekun_1.0_amd64.deb" "$SCRIPT_DIR/polonos-opiekun_1.4.0_amd64.deb"
+rm -f "$SCRIPT_DIR/polonos-opiekun.deb" "$SCRIPT_DIR/polonos-opiekun_1.0_amd64.deb" "$SCRIPT_DIR/polonos-opiekun_1.4.0_amd64.deb" "$SCRIPT_DIR/polonos-opiekun_1.4.1_amd64.deb"
 
 # 2. Tworzenie struktury katalogów pakietu
 mkdir -p "$PKG_DIR/DEBIAN"
@@ -164,7 +164,7 @@ cp "$SCRIPT_DIR/polonos-opiekun.png" "$PKG_DIR/usr/share/icons/hicolor/512x512/a
 echo "Tworzenie pliku kontrolnego DEBIAN/control..."
 cat << 'EOF' > "$PKG_DIR/DEBIAN/control"
 Package: polonos-opiekun
-Version: 1.0
+Version: 1.4.1
 Section: admin
 Priority: optional
 Architecture: all
@@ -273,11 +273,19 @@ chmod 755 "$PKG_DIR/DEBIAN/prerm"
 echo "Budowanie pakietu debianowego..."
 chmod 755 "$PKG_DIR" "$PKG_DIR/DEBIAN"
 chmod 644 "$PKG_DIR/DEBIAN/control"
-dpkg-deb --build "$PKG_DIR" "$SCRIPT_DIR/polonos-opiekun_1.0_amd64.deb"
-cp "$SCRIPT_DIR/polonos-opiekun_1.0_amd64.deb" "$SCRIPT_DIR/polonos-opiekun.deb"
-cp "$SCRIPT_DIR/polonos-opiekun_1.0_amd64.deb" "$SCRIPT_DIR/polonos-opiekun_1.4.0_amd64.deb"
+dpkg-deb --build "$PKG_DIR" "$SCRIPT_DIR/polonos-opiekun_1.4.1_amd64.deb"
+cp "$SCRIPT_DIR/polonos-opiekun_1.4.1_amd64.deb" "$SCRIPT_DIR/polonos-opiekun.deb"
+
+DEB_SIZE=$(stat -c%s "$SCRIPT_DIR/polonos-opiekun.deb" 2>/dev/null || echo 720000)
+cat > "$SCRIPT_DIR/version.json" << EOF
+{
+    "version": "1.4.1",
+    "deb_url": "https://raw.githubusercontent.com/przemekszlagor/PolonOS/main/polonos-opiekun/polonos-opiekun.deb",
+    "size_bytes": ${DEB_SIZE}
+}
+EOF
 
 # Czyszczenie katalogu roboczego
 rm -rf "$BUILD_DIR"
 
-echo "=== Sukces! Pakiet polonos-opiekun_1.0_amd64.deb (oraz polonos-opiekun.deb) został utworzony! ==="
+echo "=== Sukces! Pakiet polonos-opiekun_1.4.1_amd64.deb (oraz polonos-opiekun.deb) został utworzony! ==="
