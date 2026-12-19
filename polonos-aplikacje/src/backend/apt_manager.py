@@ -58,29 +58,47 @@ class AptManager:
     def get_flatpak_fallback(self, package_name):
         return self.APT_TO_FLATPAK.get(package_name)
 
-    def _refresh_user_apt_lists(self):
+    def _refresh_user_apt_lists(self, force=False):
         """
         Refreshes APT package lists into a user-writable cache directory without root
         so system APT updates appear in the Updates table before clicking Update.
-        Returns the lists directory path on success, or None to use system lists.
+        Skips heavy DEP-11/translation files and uses a 10-min cache unless forced.
         """
+        import time
         try:
             lists_dir = "/var/lib/apt/lists" if os.geteuid() == 0 else f"/tmp/polonos-apt-lists-{os.getuid()}"
             os.makedirs(os.path.join(lists_dir, "partial"), exist_ok=True)
+            stamp_file = os.path.join(lists_dir, ".polonos_last_refresh")
+            if not force and os.path.exists(stamp_file):
+                if (time.time() - os.path.getmtime(stamp_file)) < 600:
+                    return lists_dir
             res = subprocess.run(
-                ["apt-get", "update", "-qq", f"-o=Dir::State::Lists={lists_dir}"],
-                capture_output=True, text=True, timeout=25
+                [
+                    "apt-get", "update", "-qq",
+                    f"-o=Dir::State::Lists={lists_dir}",
+                    "-o=Acquire::IndexTargets::deb::DEP-11::DefaultEnabled=false",
+                    "-o=Acquire::Languages=none",
+                    "-o=Acquire::http::Timeout=10",
+                    "-o=Acquire::https::Timeout=10",
+                    "-o=Acquire::Retries=1",
+                ],
+                capture_output=True, text=True, timeout=20
             )
             if res.returncode == 0:
+                try:
+                    with open(stamp_file, "w") as f:
+                        f.write(str(int(time.time())))
+                except Exception:
+                    pass
                 return lists_dir
         except Exception:
             pass
         return None
 
-    def get_upgradable_packages(self, refresh_apt=True):
+    def get_upgradable_packages(self, refresh_apt=True, force_refresh=False):
         packages = []
         total_bytes = 0
-        lists_dir = self._refresh_user_apt_lists() if refresh_apt else None
+        lists_dir = self._refresh_user_apt_lists(force=force_refresh) if refresh_apt else None
 
         try:
             import apt

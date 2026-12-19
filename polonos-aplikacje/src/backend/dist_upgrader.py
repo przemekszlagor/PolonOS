@@ -5,7 +5,7 @@ import subprocess
 
 class DistUpgrader:
 
-    APP_VERSION = "1.4.5"
+    APP_VERSION = "1.4.6"
 
     ONLINE_RELEASE_URLS = [
         "https://raw.githubusercontent.com/przemekszlagor/PolonOS/main/polonos-release.json",
@@ -108,35 +108,60 @@ class DistUpgrader:
             pass
         return self.APP_VERSION
 
+    def _fetch_json(self, url: str, timeout: int = 6):
+        import shutil
+        if shutil.which("curl"):
+            try:
+                res = subprocess.run(
+                    [
+                        "curl", "-fsSL",
+                        "--connect-timeout", "4",
+                        "--max-time", str(timeout),
+                        "-A", f"PolonOS-Aplikacje/{self.APP_VERSION}",
+                        url
+                    ],
+                    capture_output=True, text=True, timeout=timeout + 2
+                )
+                if res.returncode == 0 and res.stdout:
+                    return json.loads(res.stdout)
+            except Exception:
+                pass
+        try:
+            req = urllib.request.Request(url, headers={'User-Agent': f'PolonOS-Aplikacje/{self.APP_VERSION}'})
+            with urllib.request.urlopen(req, timeout=4) as resp:
+                return json.loads(resp.read().decode('utf-8'))
+        except Exception:
+            return None
+
     def check_self_update(self) -> dict:
         local_ver = self.get_local_app_version()
         for url in self.ONLINE_SELF_UPDATE_URLS:
             try:
-                req = urllib.request.Request(url, headers={'User-Agent': f'PolonOS-Aplikacje/{local_ver}'})
-                with urllib.request.urlopen(req, timeout=4) as resp:
-                    data = json.loads(resp.read().decode('utf-8'))
-                    online_ver = str(
-                        data.get("polonos_aplikacje_version")
-                        or data.get("app_version")
-                        or data.get("version")
-                        or ""
-                    ).strip()
-                    if not online_ver:
-                        continue
-                    deb_url = str(
-                        data.get("polonos_aplikacje_url")
-                        or data.get("deb_url")
-                        or self.DEFAULT_SELF_DEB_URL
-                    ).strip()
-                    size_bytes = int(data.get("polonos_aplikacje_size", data.get("size_bytes", 512000)) or 512000)
-                    has_update = self._is_newer_version(online_ver, local_ver)
-                    return {
-                        "update_available": has_update,
-                        "current_ver": local_ver,
-                        "new_ver": online_ver,
-                        "deb_url": deb_url,
-                        "size_bytes": size_bytes
-                    }
+                data = self._fetch_json(url, timeout=6)
+                if not isinstance(data, dict):
+                    continue
+                online_ver = str(
+                    data.get("polonos_aplikacje_version")
+                    or data.get("app_version")
+                    or data.get("version")
+                    or ""
+                ).strip()
+                if not online_ver:
+                    continue
+                deb_url = str(
+                    data.get("polonos_aplikacje_url")
+                    or data.get("deb_url")
+                    or self.DEFAULT_SELF_DEB_URL
+                ).strip()
+                size_bytes = int(data.get("polonos_aplikacje_size", data.get("size_bytes", 512000)) or 512000)
+                has_update = self._is_newer_version(online_ver, local_ver)
+                return {
+                    "update_available": has_update,
+                    "current_ver": local_ver,
+                    "new_ver": online_ver,
+                    "deb_url": deb_url,
+                    "size_bytes": size_bytes
+                }
             except Exception:
                 continue
         return {
@@ -163,22 +188,22 @@ class DistUpgrader:
 
         for url in self.ONLINE_OPIEKUN_UPDATE_URLS:
             try:
-                req = urllib.request.Request(url, headers={'User-Agent': f'PolonOS-Aplikacje/{self.APP_VERSION}'})
-                with urllib.request.urlopen(req, timeout=4) as resp:
-                    data = json.loads(resp.read().decode('utf-8'))
-                    online_ver = str(data.get("version") or "").strip()
-                    if not online_ver:
-                        continue
-                    deb_url = str(data.get("deb_url") or self.DEFAULT_OPIEKUN_DEB_URL).strip()
-                    size_bytes = int(data.get("size_bytes", 720000) or 720000)
-                    has_update = self._is_newer_version(online_ver, local_ver)
-                    return {
-                        "update_available": has_update,
-                        "current_ver": local_ver,
-                        "new_ver": online_ver,
-                        "deb_url": deb_url,
-                        "size_bytes": size_bytes
-                    }
+                data = self._fetch_json(url, timeout=6)
+                if not isinstance(data, dict):
+                    continue
+                online_ver = str(data.get("version") or "").strip()
+                if not online_ver:
+                    continue
+                deb_url = str(data.get("deb_url") or self.DEFAULT_OPIEKUN_DEB_URL).strip()
+                size_bytes = int(data.get("size_bytes", 720000) or 720000)
+                has_update = self._is_newer_version(online_ver, local_ver)
+                return {
+                    "update_available": has_update,
+                    "current_ver": local_ver,
+                    "new_ver": online_ver,
+                    "deb_url": deb_url,
+                    "size_bytes": size_bytes
+                }
             except Exception:
                 continue
         return {"update_available": False}
@@ -186,25 +211,25 @@ class DistUpgrader:
     def check_for_upgrades(self):
         for url in self.ONLINE_RELEASE_URLS:
             try:
-                req = urllib.request.Request(url, headers={'User-Agent': f'PolonOS-Aplikacje/{self.APP_VERSION}'})
-                with urllib.request.urlopen(req, timeout=5) as resp:
-                    data = json.loads(resp.read().decode('utf-8'))
-                    latest_ver = str(data.get("latest_version", "1.3")).strip()
-                    compare_base = self.local_version if self.local_version else "1.3"
-                    has_upgrade = self._is_newer_version(latest_ver, compare_base)
-                    return {
-                        'upgrade_available': has_upgrade,
-                        'current_version': compare_base,
-                        'latest_version': latest_ver,
-                        'release_name': data.get("release_name", f"PolonOS {latest_ver}-KDE"),
-                        'release_date': data.get("release_date", ""),
-                        'package_url': data.get(
-                            "package_url",
-                            f"https://github.com/przemekszlagor/PolonOS/releases/download/v{latest_ver}/polonos-upgrade-{latest_ver}.tar.gz"
-                        ),
-                        'changelog_pl': data.get("changelog_pl", ""),
-                        'warning_pl': data.get("warning_pl", "Przed rozpoczęciem aktualizacji zaleca się utworzenie migawki systemu w programie Timeshift.")
-                    }
+                data = self._fetch_json(url, timeout=6)
+                if not isinstance(data, dict):
+                    continue
+                latest_ver = str(data.get("latest_version", "1.3")).strip()
+                compare_base = self.local_version if self.local_version else "1.3"
+                has_upgrade = self._is_newer_version(latest_ver, compare_base)
+                return {
+                    'upgrade_available': has_upgrade,
+                    'current_version': compare_base,
+                    'latest_version': latest_ver,
+                    'release_name': data.get("release_name", f"PolonOS {latest_ver}-KDE"),
+                    'release_date': data.get("release_date", ""),
+                    'package_url': data.get(
+                        "package_url",
+                        f"https://github.com/przemekszlagor/PolonOS/releases/download/v{latest_ver}/polonos-upgrade-{latest_ver}.tar.gz"
+                    ),
+                    'changelog_pl': data.get("changelog_pl", ""),
+                    'warning_pl': data.get("warning_pl", "Przed rozpoczęciem aktualizacji zaleca się utworzenie migawki systemu w programie Timeshift.")
+                }
             except Exception:
                 continue
 
@@ -238,7 +263,8 @@ class DistUpgrader:
             "TMP_DIR=/tmp/polonos-dist-upgrade; "
             "rm -rf \"$TMP_DIR\" && mkdir -p \"$TMP_DIR\"; "
             f"echo '[PolonOS] Pobieranie pakietu aktualizacyjnego PolonOS {target_ver}...'; "
-            f"if (wget -q -O \"$TMP_DIR/upgrade.tar.gz\" \"{pkg_url}\" 2>/dev/null || curl -fsSL -o \"$TMP_DIR/upgrade.tar.gz\" \"{pkg_url}\" 2>/dev/null) "
+            f"if (curl -fSL --connect-timeout 10 --max-time 300 -o \"$TMP_DIR/upgrade.tar.gz\" \"{pkg_url}\" "
+            f"|| wget -q --connect-timeout=10 --read-timeout=30 --tries=2 -4 -O \"$TMP_DIR/upgrade.tar.gz\" \"{pkg_url}\") "
             "&& [ -s \"$TMP_DIR/upgrade.tar.gz\" ] && tar -tzf \"$TMP_DIR/upgrade.tar.gz\" >/dev/null 2>&1; then "
             "  echo '[PolonOS] Rozpakowywanie i uruchamianie skryptu migracyjnego...'; "
             "  tar -xzf \"$TMP_DIR/upgrade.tar.gz\" -C \"$TMP_DIR\"; "

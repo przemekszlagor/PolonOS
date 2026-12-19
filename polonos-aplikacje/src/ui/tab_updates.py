@@ -10,13 +10,37 @@ from ui.styles import get_status_color
 class UpdateWorker(QThread):
     data_loaded = pyqtSignal(dict)
 
-    def __init__(self, apt_manager):
+    def __init__(self, apt_manager, refresh_apt=True, force_refresh=False):
         super().__init__()
         self.apt_manager = apt_manager
+        self.refresh_apt = refresh_apt
+        self.force_refresh = force_refresh
 
     def run(self):
-        result = self.apt_manager.get_upgradable_packages()
+        result = self.apt_manager.get_upgradable_packages(
+            refresh_apt=self.refresh_apt,
+            force_refresh=self.force_refresh
+        )
         self.data_loaded.emit(result)
+
+class UserFlatpakWorker(QThread):
+    finished_output = pyqtSignal(str)
+
+    def run(self):
+        import shutil
+        import subprocess
+        out_text = ""
+        if shutil.which("flatpak"):
+            try:
+                res_user = subprocess.run(
+                    ["flatpak", "update", "--user", "-y", "--noninteractive"],
+                    capture_output=True, text=True, timeout=120
+                )
+                if res_user.stdout and res_user.stdout.strip():
+                    out_text = res_user.stdout.strip()
+            except Exception:
+                pass
+        self.finished_output.emit(out_text)
 
 class TabUpdates(QWidget):
     updates_count_changed = pyqtSignal(int)
@@ -91,7 +115,7 @@ class TabUpdates(QWidget):
         self.btn_toggle_details.clicked.connect(self.toggle_details)
 
         self.btn_refresh = QPushButton("Odśwież listę")
-        self.btn_refresh.clicked.connect(self.load_updates)
+        self.btn_refresh.clicked.connect(lambda: self.load_updates(refresh_apt=True, force_refresh=True))
 
         action_bar.addWidget(self.btn_update)
         action_bar.addWidget(self.btn_toggle_details)
@@ -133,14 +157,14 @@ class TabUpdates(QWidget):
     def refresh_theme_colors(self):
         self._set_status_style(self._status_kind)
 
-    def load_updates(self):
+    def load_updates(self, refresh_apt=True, force_refresh=False):
         self.lbl_c_val.setText("Sprawdzanie...")
         self.lbl_s_val.setText("Sprawdzanie...")
         self.lbl_st_val.setText("Szukanie zmian")
         self._set_status_style("warning")
         self.btn_update.setEnabled(False)
 
-        self.worker = UpdateWorker(self.apt_manager)
+        self.worker = UpdateWorker(self.apt_manager, refresh_apt=refresh_apt, force_refresh=force_refresh)
         self.worker.data_loaded.connect(self.on_updates_loaded)
         self.worker.start()
 
@@ -245,18 +269,24 @@ class TabUpdates(QWidget):
             "  printf '#!/bin/sh\\ninst_kern=$1\\nif [ -x /usr/lib/dkms/dkms_autoinstaller ]; then\\n  /usr/lib/dkms/dkms_autoinstaller start \"$inst_kern\" || echo \"[PolonOS] Ostrzeżenie: Kompilacja modułu DKMS dla jądra $inst_kern nie powiodła się. Kontynuowanie generowania initramfs...\"\\nfi\\nexit 0\\n' > /etc/kernel/postinst.d/dkms; "
             "  chmod 755 /etc/kernel/postinst.d/dkms; "
             "fi; "
+            "KERN_BEFORE=$(ls -1 /boot/vmlinuz-* 2>/dev/null | sort); "
             "echo '[PolonOS] 1/2: Aktualizacja pakietów systemowych APT...'; "
             "apt-get update && (apt-get dist-upgrade -y "
             "-o Dpkg::Options::='--force-confdef' -o Dpkg::Options::='--force-confold' || dpkg --configure -a); "
+            "NEED_GRUB=0; "
             "for kpath in /boot/vmlinuz-*; do "
             "  [ -e \"$kpath\" ] || continue; "
             "  kver=\"${kpath#/boot/vmlinuz-}\"; "
             "  if [ ! -f \"/boot/initrd.img-$kver\" ]; then "
             "    echo \"[PolonOS] Dogenerowywanie brakującego obrazu initramfs dla jądra $kver...\"; "
             "    update-initramfs -c -k \"$kver\" || update-initramfs -u -k \"$kver\" || true; "
+            "    NEED_GRUB=1; "
             "  fi; "
             "done; "
-            "if command -v update-grub >/dev/null 2>&1; then update-grub 2>/dev/null || true; fi; "
+            "KERN_AFTER=$(ls -1 /boot/vmlinuz-* 2>/dev/null | sort); "
+            "if [ \"$KERN_BEFORE\" != \"$KERN_AFTER\" ] || [ \"$NEED_GRUB\" -eq 1 ]; then "
+            "  if command -v update-grub >/dev/null 2>&1; then update-grub 2>/dev/null || true; fi; "
+            "fi; "
             "if [ -x /usr/sbin/polonos-restore-branding ]; then /usr/sbin/polonos-restore-branding || true; fi; "
             "if command -v flatpak >/dev/null 2>&1; then "
             "  echo '[PolonOS] 2/2: Aktualizacja aplikacji i środowisk Flatpak...'; "
@@ -274,18 +304,18 @@ class TabUpdates(QWidget):
         self.console.appendPlainText(data.strip())
 
     def on_update_finished(self, exit_code, exit_status):
-        import shutil
-        import subprocess
-        if exit_code == 0 and shutil.which("flatpak"):
-            try:
-                res_user = subprocess.run(
-                    ["flatpak", "update", "--user", "-y", "--noninteractive"],
-                    capture_output=True, text=True, timeout=120
-                )
-                if res_user.stdout and res_user.stdout.strip():
-                    self.console.appendPlainText(res_user.stdout.strip())
-            except Exception:
-                pass
+        if exit_code == 0:
+            self._user_fp_worker = UserFlatpakWorker()
+            self._user_fp_worker.finished_output.connect(
+                lambda out_txt: self._finalize_update_ui(exit_code, out_txt)
+            )
+            self._user_fp_worker.start()
+        else:
+            self._finalize_update_ui(exit_code, "")
+
+    def _finalize_update_ui(self, exit_code, user_fp_out=""):
+        if user_fp_out:
+            self.console.appendPlainText(user_fp_out)
 
         self.progress_bar.setVisible(False)
         self.btn_refresh.setEnabled(True)
@@ -298,4 +328,4 @@ class TabUpdates(QWidget):
         else:
             self.console.appendPlainText(f"\n[PolonOS] Błąd podczas aktualizacji (kod wyjścia {exit_code}).")
 
-        self.load_updates()
+        self.load_updates(refresh_apt=False)
