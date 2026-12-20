@@ -631,6 +631,19 @@ class TabStore(QWidget):
                 if self.selected_category == "Wszystkie" or res.get('category', '').lower() == self.selected_category.lower():
                     filtered.append(res)
                     existing_pkgs.add(res['package'])
+
+        if query:
+            def _combined_rank(item):
+                n = item.get('name', '').replace(" (Flatpak)", "").lower()
+                p = item.get('package', '').lower()
+                p_tail = p.split(".")[-1]
+                if n == query or p == query or p_tail == query:
+                    return (0, 0 if item.get('source') == 'flatpak' else 1, len(n))
+                if n.startswith(query) or p_tail.startswith(query):
+                    return (1, 0 if item.get('source') == 'flatpak' else 1, len(n))
+                return (2, 0 if item.get('source') == 'flatpak' else 1, len(n))
+            filtered.sort(key=_combined_rank)
+
         self.current_items = filtered
         self.populate_table(filtered)
 

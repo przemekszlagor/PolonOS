@@ -5,7 +5,7 @@ import subprocess
 
 class DistUpgrader:
 
-    APP_VERSION = "1.4.6"
+    APP_VERSION = "1.4.7"
 
     ONLINE_RELEASE_URLS = [
         "https://raw.githubusercontent.com/przemekszlagor/PolonOS/main/polonos-release.json",

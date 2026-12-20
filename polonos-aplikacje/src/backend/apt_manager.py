@@ -540,52 +540,105 @@ class AptManager:
         if not query or len(query.strip()) < 2:
             return []
         import shutil
-        if not shutil.which("flatpak"):
-            return []
+        import json
         q = query.strip()
+        q_lower = q.lower()
         results = []
-        try:
+        seen = set()
+
+        if shutil.which("flatpak"):
             env = os.environ.copy()
             env["LC_ALL"] = "C"
-            res = subprocess.run(
-                ["flatpak", "search", "--columns=name,application,description,version", q],
-                capture_output=True, text=True, timeout=10, env=env
-            )
-            if res.returncode != 0 or not res.stdout:
-                return []
-            seen = set()
-            for line in res.stdout.splitlines():
-                if not line.strip():
+            for scope_arg in (["--system"], ["--user"], []):
+                try:
+                    res = subprocess.run(
+                        ["flatpak", "search"] + scope_arg + ["--columns=name,application,description,version", q],
+                        capture_output=True, text=True, timeout=10, env=env
+                    )
+                    if res.returncode != 0 or not res.stdout:
+                        continue
+                    for line in res.stdout.splitlines():
+                        if not line.strip():
+                            continue
+                        parts = [p.strip() for p in line.split("\t")]
+                        if len(parts) < 2:
+                            continue
+                        name = parts[0]
+                        app_id = parts[1]
+                        if not app_id or "." not in app_id or app_id in seen:
+                            continue
+                        seen.add(app_id)
+                        desc = parts[2] if len(parts) >= 3 and parts[2] else "Aplikacja z repozytorium Flathub (Flatpak)."
+                        ver = parts[3] if len(parts) >= 4 and parts[3] else ""
+                        is_inst = self.is_package_installed(app_id)
+                        ver_info = f"\nWersja: {ver}" if ver else ""
+                        results.append({
+                            "id": app_id,
+                            "name": f"{name} (Flatpak)",
+                            "package": app_id,
+                            "category": self._detect_section(app_id + " " + name, desc),
+                            "icon": "package-x-generic",
+                            "short_desc": desc,
+                            "description": f"Nazwa pakietu (Flatpak): {app_id}{ver_info}\n\nOpis:\n{desc}\n\nAplikacja z repozytorium Flathub.",
+                            "license": "Flathub / Flatpak",
+                            "installed": is_inst,
+                            "source": "flatpak"
+                        })
+                except Exception:
                     continue
-                parts = [p.strip() for p in line.split("\t")]
-                if len(parts) < 2:
-                    continue
-                name = parts[0]
-                app_id = parts[1]
-                if not app_id or "." not in app_id or app_id in seen:
-                    continue
-                seen.add(app_id)
-                desc = parts[2] if len(parts) >= 3 and parts[2] else "Aplikacja z repozytorium Flathub (Flatpak)."
-                ver = parts[3] if len(parts) >= 4 and parts[3] else ""
-                is_inst = self.is_package_installed(app_id)
-                ver_info = f"\nWersja: {ver}" if ver else ""
-                results.append({
-                    "id": app_id,
-                    "name": f"{name} (Flatpak)",
-                    "package": app_id,
-                    "category": self._detect_section(app_id + " " + name, desc),
-                    "icon": "package-x-generic",
-                    "short_desc": desc,
-                    "description": f"Nazwa pakietu (Flatpak): {app_id}{ver_info}\n\nOpis:\n{desc}\n\nAplikacja z repozytorium Flathub.",
-                    "license": "Flathub / Flatpak",
-                    "installed": is_inst,
-                    "source": "flatpak"
-                })
-                if len(results) >= limit:
+                if results:
                     break
-        except Exception:
-            pass
-        return results
+
+        # Fallback: query Flathub HTTPS API if local appstream cache is empty
+        if not results and shutil.which("curl"):
+            try:
+                payload = json.dumps({"query": q, "hits_per_page": min(limit, 30)})
+                res = subprocess.run(
+                    [
+                        "curl", "-fsSL", "--connect-timeout", "4", "--max-time", "8",
+                        "-X", "POST", "-H", "Content-Type: application/json",
+                        "-d", payload, "https://flathub.org/api/v2/search"
+                    ],
+                    capture_output=True, text=True, timeout=10
+                )
+                if res.returncode == 0 and res.stdout:
+                    data = json.loads(res.stdout)
+                    for hit in data.get("hits", []):
+                        app_id = str(hit.get("app_id") or "").strip()
+                        name = str(hit.get("name") or app_id).strip()
+                        if not app_id or "." not in app_id or app_id in seen:
+                            continue
+                        seen.add(app_id)
+                        desc = str(hit.get("summary") or "Aplikacja z repozytorium Flathub (Flatpak).").strip()
+                        is_inst = self.is_package_installed(app_id)
+                        results.append({
+                            "id": app_id,
+                            "name": f"{name} (Flatpak)",
+                            "package": app_id,
+                            "category": self._detect_section(app_id + " " + name, desc),
+                            "icon": "package-x-generic",
+                            "short_desc": desc,
+                            "description": f"Nazwa pakietu (Flatpak): {app_id}\n\nOpis:\n{desc}\n\nAplikacja z repozytorium Flathub.",
+                            "license": "Flathub / Flatpak",
+                            "installed": is_inst,
+                            "source": "flatpak"
+                        })
+            except Exception:
+                pass
+
+        def _fp_rank(item):
+            n = item["name"].replace(" (Flatpak)", "").lower()
+            pid = item["package"].lower().split(".")[-1]
+            if n == q_lower or pid == q_lower:
+                return (0, len(n))
+            if n.startswith(q_lower) or pid.startswith(q_lower):
+                return (1, len(n))
+            if q_lower in n or q_lower in pid:
+                return (2, len(n))
+            return (3, len(n))
+
+        results.sort(key=_fp_rank)
+        return results[:limit]
 
     def _detect_section(self, name, desc):
         text = (name + " " + desc).lower()
@@ -758,6 +811,16 @@ class AptManager:
                 "short_desc": "Komunikator internetowy do szybkich rozmów i przesyłania plików.",
                 "description": "Bezpieczny komunikator oferujący czaty, kanały informacyjne oraz synchronizację z telefonem.",
                 "license": "GPL-3.0"
+            },
+            {
+                "id": "signal",
+                "name": "Signal",
+                "package": "org.signal.Signal",
+                "category": "Internet",
+                "icon": "org.signal.Signal",
+                "short_desc": "Bezpieczny, szyfrowany komunikator internetowy (Flatpak).",
+                "description": "Prywatny komunikator z szyfrowaniem end-to-end do rozmów tekstowych, głosowych i wideo (Flathub).",
+                "license": "AGPL-3.0"
             },
             {
                 "id": "filezilla",

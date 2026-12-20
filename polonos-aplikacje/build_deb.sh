@@ -7,7 +7,7 @@ echo "=== Rozpoczynanie budowania pakietu .deb dla PolonOS Aplikacje ==="
 # 1. Definiowanie katalogów
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BUILD_DIR="$SCRIPT_DIR/build_deb_workspace"
-APP_VERSION="1.4.6"
+APP_VERSION="1.4.7"
 PKG_DIR="$BUILD_DIR/polonos-aplikacje_${APP_VERSION}_amd64"
 
 # Czyszczenie poprzednich buildów
