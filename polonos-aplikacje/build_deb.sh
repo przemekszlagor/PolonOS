@@ -7,7 +7,7 @@ echo "=== Rozpoczynanie budowania pakietu .deb dla PolonOS Aplikacje ==="
 # 1. Definiowanie katalogów
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BUILD_DIR="$SCRIPT_DIR/build_deb_workspace"
-APP_VERSION="1.4.7"
+APP_VERSION="1.4.8"
 PKG_DIR="$BUILD_DIR/polonos-aplikacje_${APP_VERSION}_amd64"
 
 # Czyszczenie poprzednich buildów
@@ -426,6 +426,16 @@ if [ -f /opt/polonos-aplikacje/src/assets/polonos-welcome ]; then
         chmod 755 /usr/lib/polonos-welcome/polonos-welcome.py 2>/dev/null || true
     fi
 fi
+
+# Autostart PolonOS Welcome tylko na kontach administratora (--autostart)
+for wf in /etc/xdg/autostart/polonos-welcome.desktop /etc/skel/.config/autostart/polonos-welcome.desktop /home/*/.config/autostart/polonos-welcome.desktop; do
+    [ -f "$wf" ] || continue
+    if grep -q "^Exec=/usr/bin/polonos-welcome$" "$wf" 2>/dev/null; then
+        sed -i 's|^Exec=/usr/bin/polonos-welcome$|Exec=/usr/bin/polonos-welcome --autostart|' "$wf" 2>/dev/null || true
+    elif grep -q "^Exec=/usr/lib/polonos-welcome/polonos-welcome.py$" "$wf" 2>/dev/null; then
+        sed -i 's|^Exec=/usr/lib/polonos-welcome/polonos-welcome.py$|Exec=/usr/lib/polonos-welcome/polonos-welcome.py --autostart|' "$wf" 2>/dev/null || true
+    fi
+done
 
 # Wdrożenie konfiguracji fastfetch (logo PolonOS) dla istniejących użytkowników
 if [ -d /etc/skel/.config/fastfetch ]; then

@@ -234,7 +234,7 @@ def set_autostart_enabled(enabled):
 Type=Application
 Name=Witamy w PolonOS
 Comment=Centrum konfiguracji poinstalacyjnej PolonOS
-Exec={exec_path}
+Exec={exec_path} --autostart
 Icon=polonos-logo
 Terminal=false
 Categories=System;
@@ -261,7 +261,7 @@ X-KDE-autostart-after=panel
 Type=Application
 Name=Witamy w PolonOS
 Comment=Centrum konfiguracji poinstalacyjnej PolonOS
-Exec={exec_path}
+Exec={exec_path} --autostart
 Icon=polonos-logo
 Terminal=false
 Categories=System;
@@ -1167,7 +1167,7 @@ class MainWindow(QMainWindow):
         sidebar_layout.addWidget(self.btn_welcome)
         self.nav_group.addButton(self.btn_welcome, 0)
         
-        self.btn_drivers = QPushButton("  Sterowniki i aktualizacje")
+        self.btn_drivers = QPushButton("  Aktualizacja sterowników")
         self.btn_drivers.setObjectName("nav_button")
         self.btn_drivers.setIcon(self.get_theme_icon(["preferences-system-drivers", "system-software-update", "hwinfo"], QtWidgets.QStyle.StandardPixmap.SP_ComputerIcon))
         self.btn_drivers.setCheckable(True)
@@ -1608,7 +1608,7 @@ class MainWindow(QMainWindow):
         header_layout = QVBoxLayout()
         header_layout.setSpacing(5)
         
-        lbl_header = QLabel("Sterowniki i aktualizacje")
+        lbl_header = QLabel("Aktualizacja sterowników")
         lbl_header.setObjectName("tab_header")
         header_layout.addWidget(lbl_header)
         
@@ -2577,8 +2577,31 @@ echo "Usuwanie zakończone pomyślnie."
     def on_autostart_toggled(self, checked):
         set_autostart_enabled(checked)
 
+def _is_admin_or_live_user():
+    if os.geteuid() == 0 or os.getuid() == 999:
+        return True
+    try:
+        import grp
+        import pwd
+        uname = pwd.getpwuid(os.getuid()).pw_name
+        user_gids = set(os.getgroups())
+        user_gids.add(os.getgid())
+        for gname in ("sudo", "wheel", "adm"):
+            try:
+                g = grp.getgrnam(gname)
+                if g.gr_gid in user_gids or uname in g.gr_mem:
+                    return True
+            except KeyError:
+                continue
+    except Exception:
+        pass
+    return False
+
 # --- APPLICATION ENTRY POINT ---
 def main():
+    if "--autostart" in sys.argv and not _is_admin_or_live_user():
+        sys.exit(0)
+
     # Force platform-independent configurations to ignore system theme integrations
     os.environ["QT_QPA_PLATFORMTHEME"] = ""
     os.environ["QT_STYLE_OVERRIDE"] = ""
