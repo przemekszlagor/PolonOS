@@ -5,7 +5,7 @@ import subprocess
 
 class DistUpgrader:
 
-    APP_VERSION = "1.4.8"
+    APP_VERSION = "1.4.9"
 
     ONLINE_RELEASE_URLS = [
         "https://raw.githubusercontent.com/przemekszlagor/PolonOS/main/polonos-release.json",
@@ -24,6 +24,11 @@ class DistUpgrader:
         "https://raw.githubusercontent.com/przemekszlagor/PolonOS/main/polonos-opiekun/version.json",
     ]
     DEFAULT_OPIEKUN_DEB_URL = "https://raw.githubusercontent.com/przemekszlagor/PolonOS/main/polonos-opiekun/polonos-opiekun.deb"
+
+    ONLINE_WELCOME_UPDATE_URLS = [
+        "https://raw.githubusercontent.com/przemekszlagor/PolonOS/main/polonos-welcome-deb/version.json",
+    ]
+    DEFAULT_WELCOME_DEB_URL = "https://raw.githubusercontent.com/przemekszlagor/PolonOS/main/polonos-welcome-deb/polonos-welcome.deb"
 
     POLONOS_MARKERS = (
         "/usr/bin/polonos-welcome",
@@ -196,6 +201,45 @@ class DistUpgrader:
                     continue
                 deb_url = str(data.get("deb_url") or self.DEFAULT_OPIEKUN_DEB_URL).strip()
                 size_bytes = int(data.get("size_bytes", 720000) or 720000)
+                has_update = self._is_newer_version(online_ver, local_ver)
+                return {
+                    "update_available": has_update,
+                    "current_ver": local_ver,
+                    "new_ver": online_ver,
+                    "deb_url": deb_url,
+                    "size_bytes": size_bytes
+                }
+            except Exception:
+                continue
+        return {"update_available": False}
+
+    def check_welcome_update(self) -> dict:
+        local_ver = ""
+        try:
+            res = subprocess.run(
+                ["dpkg-query", "-W", "-f=${Version}", "polonos-welcome"],
+                capture_output=True, text=True, timeout=3
+            )
+            if res.returncode == 0 and res.stdout.strip():
+                local_ver = res.stdout.strip()
+        except Exception:
+            pass
+        if not local_ver:
+            if os.path.exists("/usr/bin/polonos-welcome") or os.path.exists("/usr/lib/polonos-welcome/polonos-welcome.py"):
+                local_ver = "1.4.0"
+            else:
+                return {"update_available": False}
+
+        for url in self.ONLINE_WELCOME_UPDATE_URLS:
+            try:
+                data = self._fetch_json(url, timeout=6)
+                if not isinstance(data, dict):
+                    continue
+                online_ver = str(data.get("version") or "").strip()
+                if not online_ver:
+                    continue
+                deb_url = str(data.get("deb_url") or self.DEFAULT_WELCOME_DEB_URL).strip()
+                size_bytes = int(data.get("size_bytes", 120000) or 120000)
                 has_update = self._is_newer_version(online_ver, local_ver)
                 return {
                     "update_available": has_update,

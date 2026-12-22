@@ -213,8 +213,10 @@ class TabUpdates(QWidget):
 
         self._had_self_update = False
         self._had_opiekun_update = False
+        self._had_welcome_update = False
         self_update_url = ""
         opiekun_update_url = ""
+        welcome_update_url = ""
         if self.update_data and isinstance(self.update_data.get("packages"), list):
             for pkg in self.update_data["packages"]:
                 if pkg.get("self_update_url") and not self_update_url:
@@ -223,6 +225,9 @@ class TabUpdates(QWidget):
                 if pkg.get("opiekun_update_url") and not opiekun_update_url:
                     opiekun_update_url = pkg["opiekun_update_url"]
                     self._had_opiekun_update = True
+                if pkg.get("welcome_update_url") and not welcome_update_url:
+                    welcome_update_url = pkg["welcome_update_url"]
+                    self._had_welcome_update = True
 
         self.process = QProcess(self)
         self.process.readyReadStandardOutput.connect(self.on_stdout)
@@ -261,10 +266,27 @@ class TabUpdates(QWidget):
                 "fi; "
             )
 
+        welcome_update_step = ""
+        if welcome_update_url:
+            welcome_update_step = (
+                "echo '[PolonOS] Pobieranie nowej wersji PolonOS Welcome z repozytorium GitHub...'; "
+                "TMP_WLC_DEB=$(mktemp /tmp/polonos-welcome-XXXXXX.deb); "
+                f"if (curl -fSL --connect-timeout 10 --max-time 60 -o \"$TMP_WLC_DEB\" '{welcome_update_url}' "
+                f"|| wget -q --connect-timeout=10 --read-timeout=30 --tries=2 -4 -O \"$TMP_WLC_DEB\" '{welcome_update_url}') "
+                "&& [ -s \"$TMP_WLC_DEB\" ]; then "
+                "  dpkg -i --force-overwrite \"$TMP_WLC_DEB\" || apt-get install -f -y; "
+                "  rm -f \"$TMP_WLC_DEB\"; "
+                "else "
+                "  rm -f \"$TMP_WLC_DEB\"; "
+                "  echo '[PolonOS] Błąd: Nie udało się pobrać aktualizacji PolonOS Welcome z GitHub.'; "
+                "fi; "
+            )
+
         update_script = (
             "export DEBIAN_FRONTEND=noninteractive; "
             + self_update_step
-            + opiekun_update_step +
+            + opiekun_update_step
+            + welcome_update_step +
             "if [ -f /etc/kernel/postinst.d/dkms ]; then "
             "  printf '#!/bin/sh\\ninst_kern=$1\\nif [ -x /usr/lib/dkms/dkms_autoinstaller ]; then\\n  /usr/lib/dkms/dkms_autoinstaller start \"$inst_kern\" || echo \"[PolonOS] Ostrzeżenie: Kompilacja modułu DKMS dla jądra $inst_kern nie powiodła się. Kontynuowanie generowania initramfs...\"\\nfi\\nexit 0\\n' > /etc/kernel/postinst.d/dkms; "
             "  chmod 755 /etc/kernel/postinst.d/dkms; "

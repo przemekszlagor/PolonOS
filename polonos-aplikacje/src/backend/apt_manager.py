@@ -162,6 +162,21 @@ class AptManager:
                         'size_formatted': self.format_size(sz),
                         'opiekun_update_url': opiekun_info.get("deb_url", DistUpgrader.DEFAULT_OPIEKUN_DEB_URL)
                     })
+
+            welcome_info = du.check_welcome_update()
+            if welcome_info.get("update_available"):
+                already_w = any(p.get("name", "").startswith("polonos-welcome") for p in packages)
+                if not already_w:
+                    sz = welcome_info.get("size_bytes", 120000)
+                    total_bytes += sz
+                    packages.insert(0, {
+                        'name': "polonos-welcome (GitHub)",
+                        'current_ver': welcome_info.get("current_ver", "1.4.0"),
+                        'new_ver': welcome_info.get("new_ver", "1.4.1"),
+                        'size_bytes': sz,
+                        'size_formatted': self.format_size(sz),
+                        'welcome_update_url': welcome_info.get("deb_url", DistUpgrader.DEFAULT_WELCOME_DEB_URL)
+                    })
         except Exception:
             pass
 
